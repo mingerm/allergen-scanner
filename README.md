@@ -154,4 +154,8 @@ Windows와 OCR 모델 실행은 아직 확인하지 안 함.
 │  └──────────────────────────────┘    │
 └──────────────────────────────────────┘
 ```
+### 깃허브 사용 
+깃 플로우 - <href>[설명](https://inpa.tistory.com/entry/GIT-%E2%9A%A1%EF%B8%8F-github-flow-git-flow-%F0%9F%93%88-%EB%B8%8C%EB%9E%9C%EC%B9%98-%EC%A0%84%EB%9E%B5#git-flow_%EB%B8%8C%EB%9E%9C%EC%B9%98_%EA%B5%AC%EC%A1%B0)
 
+1. feature/web-BE, feature/web-FE, feature/web-OCR 로 branch명 사용
+2. merge는 다같이
