@@ -1,0 +1,12 @@
+# 프로젝트 메타데이터 
+[project]
+name = "allergen-scanner-ocr"
+version = "0.1.0"
+description = "PaddleOCR-VL-1.6 독립 실험 프로젝트"
+requires-python = ">=3.10,<3.13"
+dependencies = []
+
+# 도구 설정 
+[tool.uv]
+package = false
+

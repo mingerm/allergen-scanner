@@ -1,0 +1,31 @@
+name: allergen-scanner
+
+# 컨테이너 설정 
+services:
+  web:
+    # Dockerfile로 빌드
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    ports:
+    # 포트
+      - "${WEB_PORT:-8000}:8000"
+    # 컨테이너 내부 env
+    environment:
+      DATABASE_PATH: /data/app.sqlite3
+      FOOD_SAFETY_API_KEY: ${FOOD_SAFETY_API_KEY:-} # 미정
+      OCR_BASE_URL: ${OCR_BASE_URL:-} # 미정
+      OCR_TIMEOUT_SECONDS: ${OCR_TIMEOUT_SECONDS:-15} 
+    volumes:
+      - sqlite-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+
+volumes:
+  sqlite-data:
+

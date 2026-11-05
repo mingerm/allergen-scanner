@@ -1,0 +1,15 @@
+[
+  {
+    "barcode": "8800000000016",
+    "name": "샘플 우유 비스킷 (가상 제품)",
+    "report_number": "DEMO-001",
+    "ingredients": "밀가루, 우유, 설탕, 대두유"
+  },
+  {
+    "barcode": "8800000000023",
+    "name": "샘플 원재료 미등록 식품 (가상 제품)",
+    "report_number": "DEMO-002",
+    "ingredients": ""
+  }
+]
+
