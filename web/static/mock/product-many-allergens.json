@@ -1,0 +1,114 @@
+{
+  "status": "ok",
+  "source": "barcode",
+  "barcode": "8800000000022",
+  "product": {
+    "name": "테스트 해물짬뽕라면",
+    "maker": "(주)테스트식품",
+    "category": "면류",
+    "reportNo": "20240009876543"
+  },
+  "ingredients": {
+    "available": true,
+    "raw": "면[소맥분(밀:호주산), 팜유], 스프[새우분말, 게살엑기스, 오징어채, 돈골엑기스(돼지고기), 토마토페이스트, 전란액(계란), 탈지분유, 간장(대두), 고춧가루, 마늘]",
+    "list": [
+      "소맥분(밀)",
+      "팜유",
+      "새우분말",
+      "게살엑기스",
+      "오징어채",
+      "돈골엑기스(돼지고기)",
+      "토마토페이스트",
+      "전란액(계란)",
+      "탈지분유",
+      "간장(대두)",
+      "고춧가루",
+      "마늘"
+    ]
+  },
+  "allergenStatus": "detected",
+  "allergens": [
+    {
+      "id": "wheat",
+      "name": "밀",
+      "level": "confirmed",
+      "matched": [
+        "소맥분(밀)"
+      ]
+    },
+    {
+      "id": "shrimp",
+      "name": "새우",
+      "level": "confirmed",
+      "matched": [
+        "새우분말"
+      ]
+    },
+    {
+      "id": "crab",
+      "name": "게",
+      "level": "confirmed",
+      "matched": [
+        "게살엑기스"
+      ]
+    },
+    {
+      "id": "squid",
+      "name": "오징어",
+      "level": "confirmed",
+      "matched": [
+        "오징어채"
+      ]
+    },
+    {
+      "id": "pork",
+      "name": "돼지고기",
+      "level": "confirmed",
+      "matched": [
+        "돈골엑기스(돼지고기)"
+      ]
+    },
+    {
+      "id": "tomato",
+      "name": "토마토",
+      "level": "confirmed",
+      "matched": [
+        "토마토페이스트"
+      ]
+    },
+    {
+      "id": "egg",
+      "name": "알류",
+      "level": "confirmed",
+      "matched": [
+        "전란액(계란)"
+      ]
+    },
+    {
+      "id": "milk",
+      "name": "우유",
+      "level": "confirmed",
+      "matched": [
+        "탈지분유"
+      ]
+    },
+    {
+      "id": "soybean",
+      "name": "대두",
+      "level": "confirmed",
+      "matched": [
+        "간장(대두)"
+      ]
+    }
+  ],
+  "cautions": [
+    {
+      "text": "이 제품은 조개류(굴, 홍합 포함)를 사용한 제품과 같은 제조시설에서 제조하고 있습니다.",
+      "allergenIds": [
+        "shellfish",
+        "oyster",
+        "mussel"
+      ]
+    }
+  ]
+}

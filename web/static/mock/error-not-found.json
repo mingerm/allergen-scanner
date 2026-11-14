@@ -1,0 +1,7 @@
+{
+  "status": "error",
+  "error": {
+    "code": "PRODUCT_NOT_FOUND",
+    "message": "등록되지 않은 바코드예요."
+  }
+}
