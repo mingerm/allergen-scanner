@@ -1,0 +1,93 @@
+:root {
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --text: #1d2129;
+  --muted: #6b7280;
+  --line: #e3e6eb;
+  --primary: #2563eb;
+  --error: #c62828;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+h1 { font-size: 1.3rem; margin: 8px 0 16px; }
+h2 { font-size: 1rem; margin: 0 0 12px; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+/* 카메라 화면이 들어가는 자리 */
+/* display를 직접 지정하면 hidden 속성이 안 먹으니 주의 */
+.reader {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+button {
+  flex: 1;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.secondary { background: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button[hidden] { display: none; }
+
+input[type="text"] {
+  flex: 2;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.file-label {
+  display: block;
+  font-weight: 600;
+}
+.file-label input { display: block; margin-top: 8px; max-width: 100%; }
+
+.status { margin: 12px 0 0; min-height: 1.5em; color: var(--muted); }
+.status.error { color: var(--error); }
+
+.result .code {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.muted { margin: 4px 0 0; color: var(--muted); }

@@ -5,11 +5,46 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>식품 성분 스캐닝 파이프라인</title>
   <link rel="stylesheet" href="/static/styles.css">
+  <!-- html5-qrcode 2.3.8 (Apache-2.0). CDN 없이도 돌아가게 static/vendor에 넣어둠 -->
+  <script src="/static/vendor/html5-qrcode.min.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <main>
     <h1>식품 성분 스캐닝 파이프라인</h1>
+
+    <!-- 1. 카메라로 스캔 -->
+    <section class="card">
+      <h2>바코드 스캔</h2>
+      <div id="reader" class="reader" hidden></div>
+      <div class="row">
+        <button type="button" id="start-btn">카메라 켜기</button>
+        <button type="button" id="stop-btn" class="secondary" hidden>카메라 끄기</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- 2. 카메라가 안 될 때: 사진 파일 / 직접 입력 -->
+    <section class="card">
+      <h2>카메라가 안 되면</h2>
+      <label class="file-label">
+        바코드 사진으로 스캔
+        <input type="file" id="file-input" accept="image/*">
+      </label>
+
+      <form id="manual-form" class="row">
+        <input type="text" id="manual-input" inputmode="numeric" autocomplete="off"
+               placeholder="바코드 숫자 직접 입력" aria-label="바코드 숫자">
+        <button type="submit">확인</button>
+      </form>
+    </section>
+
+    <!-- 3. 결과 -->
+    <section id="result" class="card result" hidden>
+      <h2>읽은 바코드</h2>
+      <p id="result-code" class="code"></p>
+      <p id="result-source" class="muted"></p>
+    </section>
   </main>
 </body>
 </html>
