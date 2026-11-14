@@ -91,3 +91,46 @@ input[type="text"] {
   font-variant-numeric: tabular-nums;
 }
 .muted { margin: 4px 0 0; color: var(--muted); }
+
+
+
+/* ---------- 내 알레르기 ---------- */
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.row-between h2 { margin: 0; }
+
+.link-btn {
+  flex: none;
+  padding: 4px 8px;
+  background: none;
+  color: var(--primary);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.chip { position: relative; }
+.chip input {
+  position: absolute;
+  opacity: 0;            /* 체크박스는 숨기고 글자 칸을 버튼처럼 */
+}
+.chip span {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+}
+.chip input:checked + span {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.chip input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }

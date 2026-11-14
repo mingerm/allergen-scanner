@@ -234,3 +234,57 @@ els.manualForm.addEventListener("submit", (e) => {
   }
   handleBarcode(code, "직접 입력");
 });
+
+
+
+// ---------- 내 알레르기 ----------
+
+const pickerEls = {
+  summary: document.getElementById("my-allergens-summary"),
+  editBtn: document.getElementById("edit-allergens-btn"),
+  picker: document.getElementById("allergen-picker"),
+  options: document.getElementById("allergen-options"),
+  saveBtn: document.getElementById("save-allergens-btn"),
+};
+
+let myAllergens = loadMyAllergens(); // 예: ["milk", "soybean"]
+
+// 22종 체크박스를 만든다 (처음 한 번)
+function renderAllergenOptions() {
+  pickerEls.options.innerHTML = ALLERGENS.map((a) => `
+    <label class="chip">
+      <input type="checkbox" value="${a.id}">
+      <span>${a.name}</span>
+    </label>`).join("");
+}
+
+// 저장된 값대로 체크 상태와 요약 문구를 맞춘다
+function showMyAllergens() {
+  pickerEls.options.querySelectorAll("input").forEach((input) => {
+    input.checked = myAllergens.includes(input.value);
+  });
+  pickerEls.summary.textContent = myAllergens.length > 0
+    ? myAllergens.map(allergenName).join(", ")
+    : "등록한 알레르기가 없어요. 22종 전체를 기준으로 판정해요.";
+}
+
+function togglePicker(open) {
+  pickerEls.picker.hidden = !open;
+  pickerEls.editBtn.textContent = open ? "닫기" : "변경";
+  if (!open) showMyAllergens(); // 저장하지 않고 닫으면 원래대로
+}
+
+pickerEls.editBtn.addEventListener("click", () => {
+  togglePicker(pickerEls.picker.hidden);
+});
+
+pickerEls.saveBtn.addEventListener("click", () => {
+  const checked = pickerEls.options.querySelectorAll("input:checked");
+  myAllergens = [...checked].map((input) => input.value);
+  saveMyAllergens(myAllergens);
+  togglePicker(false);
+});
+
+renderAllergenOptions();
+showMyAllergens();
+togglePicker(myAllergens.length === 0); // 처음 온 사람은 바로 고를 수 있게 열어둠

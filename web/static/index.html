@@ -7,11 +7,27 @@
   <link rel="stylesheet" href="/static/styles.css">
   <!-- html5-qrcode 2.3.8 (Apache-2.0). CDN 없이도 돌아가게 static/vendor에 넣어둠 -->
   <script src="/static/vendor/html5-qrcode.min.js" defer></script>
+  <script src="/static/js/allergens.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <main>
     <h1>식품 성분 스캐닝 파이프라인</h1>
+
+    <!-- 0. 내 알레르기 -->
+    <section class="card">
+      <div class="row-between">
+        <h2>내 알레르기</h2>
+        <button type="button" id="edit-allergens-btn" class="link-btn">변경</button>
+      </div>
+      <p id="my-allergens-summary" class="muted"></p>
+      <div id="allergen-picker" hidden>
+        <div id="allergen-options" class="chips"></div>
+        <div class="row">
+          <button type="button" id="save-allergens-btn">저장</button>
+        </div>
+      </div>
+    </section>
 
     <!-- 1. 카메라로 스캔 -->
     <section class="card">
