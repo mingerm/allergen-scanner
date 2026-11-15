@@ -10,6 +10,7 @@
   <script src="/static/js/allergens.js" defer></script>
   <script src="/static/js/api.js" defer></script>
   <script src="/static/js/judge.js" defer></script>
+  <script src="/static/js/result.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -58,11 +59,7 @@
     </section>
 
     <!-- 3. 결과 -->
-    <section id="result" class="card result" hidden>
-      <h2>읽은 바코드</h2>
-      <p id="result-code" class="code"></p>
-      <p id="result-source" class="muted"></p>
-    </section>
+    <section id="result" class="card result" hidden aria-live="polite"></section>
   </main>
 </body>
 </html>

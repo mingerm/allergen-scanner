@@ -22,8 +22,6 @@ const els = {
   manualForm: document.getElementById("manual-form"),
   manualInput: document.getElementById("manual-input"),
   result: document.getElementById("result"),
-  resultCode: document.getElementById("result-code"),
-  resultSource: document.getElementById("result-source"),
 };
 
 let scanner = null;    // Html5Qrcode 인스턴스 (하나만 만들어서 재사용)
@@ -192,17 +190,44 @@ async function scanImageFile(file) {
 
 // ---------- 공통 ----------
 
-// 카메라·사진·직접 입력이 모두 여기로 모인다
-function handleBarcode(code, source) {
-  setStatus("");
-  els.resultCode.textContent = code;
-  els.resultSource.textContent = `읽은 방법: ${source}`;
-  els.result.hidden = false;
+let lastRequest = 0;    // 요청 번호. 늦게 도착한 옛 응답을 버리는 데 씀
+let lastResult = null;  // 마지막 조회 결과 { barcode, data }. 내 알레르기를 바꾸면 다시 판정
 
-  // TODO 다음 단계: 서버에 제품 조회 요청
-  // const product = await lookupBarcode(code);
-  // 원재료가 있으면 성분 비교로, 없으면 OCR(사진 업로드) 화면으로
+// 카메라·사진·직접 입력이 모두 여기로 모인다
+async function handleBarcode(code, source) {
+  setStatus("");
+  const requestId = ++lastRequest;
+  els.result.hidden = false;
+  renderLoading(els.result, code);
+  els.result.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const data = await fetchProduct(code);
+  if (requestId !== lastRequest) return; // 그사이 다른 바코드를 읽었으면 이 응답은 버림
+  lastResult = { barcode: code, data };
+  showResult();
 }
+
+// 마지막 결과를 지금의 내 알레르기 기준으로 판정해서 그린다
+function showResult() {
+  const { barcode, data } = lastResult;
+  if (data.status === "error") {
+    renderError(els.result, data.error, barcode);
+  } else {
+    renderProduct(els.result, data, judge(data, myAllergens), myAllergens);
+  }
+}
+
+// 결과 화면 안의 버튼 (다시 시도 / 다른 제품 스캔)
+els.result.addEventListener("click", (e) => {
+  const action = e.target.closest("[data-action]")?.dataset.action;
+  if (action === "retry") {
+    handleBarcode(lastResult.barcode, "다시 시도");
+  } else if (action === "rescan") {
+    els.result.hidden = true;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    startCamera();
+  }
+});
 
 function setStatus(message, type) {
   els.status.textContent = message;
@@ -283,6 +308,7 @@ pickerEls.saveBtn.addEventListener("click", () => {
   myAllergens = [...checked].map((input) => input.value);
   saveMyAllergens(myAllergens);
   togglePicker(false);
+  if (lastResult) showResult();
 });
 
 renderAllergenOptions();
