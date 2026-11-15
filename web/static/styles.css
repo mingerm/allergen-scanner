@@ -363,3 +363,72 @@ input[type="text"]:focus { outline: 2px solid var(--primary); border-color: tran
 
 .result-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
 .result-actions .btn { width: 100%; }
+
+/* ========== 화면 4: 원재료 촬영 (OCR) ========== */
+.photo-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #1f2a2a;
+}
+.photo-box img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+}
+.photo-box img[hidden] { display: none; } /* display를 지정해서 hidden이 안 먹는 것 방지 */
+.photo-idle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: #cfe3e1;
+}
+.photo-idle svg { width: 48px; height: 48px; stroke-width: 1.5; }
+.photo-idle p { margin: 0; }
+#ocr-preview:not([hidden]) + .photo-idle { display: none; }
+
+.photo-reading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(15, 25, 25, 0.65);
+  color: #fff;
+  font-weight: 700;
+}
+.photo-reading[hidden] { display: none; }
+.spinner {
+  width: 36px;
+  height: 36px;
+  border: 4px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #5fd0c5;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+.row .file-btn { flex: 1; }
+.file-btn:has(input:disabled) { opacity: 0.45; cursor: default; }
+
+textarea {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+textarea:focus { outline: 2px solid var(--primary); border-color: transparent; }

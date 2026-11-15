@@ -66,7 +66,8 @@ function actions(...buttons) {
 const RESCAN_BUTTON = `<button type="button" class="btn" data-action="rescan">다른 제품 스캔</button>`;
 const RESCAN_OUTLINE = `<button type="button" class="btn btn-outline" data-action="rescan">다른 제품 스캔</button>`;
 const RETRY_BUTTON = `<button type="button" class="btn" data-action="retry">다시 시도</button>`;
-const OCR_BUTTON = `<button type="button" class="btn" disabled>원재료 촬영하기 (준비 중)</button>`;
+const OCR_BUTTON = `<button type="button" class="btn" data-action="ocr">원재료 촬영하기</button>`;
+const OCR_EDIT_BUTTON = `<button type="button" class="btn btn-outline" data-action="ocr-edit">원재료 다시 고치기</button>`;
 const FINAL_CHECK = `<p class="note">${icon("info")}<span>제품 포장의 알레르기 표시를 최종 확인해 주세요.</span></p>`;
 
 // 조회 중
@@ -88,10 +89,11 @@ function renderError(el, error, barcode) {
     return;
   }
   const canRetry = error.code !== "INVALID_BARCODE";
+  const where = barcode ? `바코드 ${esc(barcode)} · ` : "";
   el.innerHTML = `
     <div class="card">
       <p class="error-text">${esc(error.message)}</p>
-      <p class="muted small">바코드 ${esc(barcode)} · 오류 코드 ${esc(error.code)}</p>
+      <p class="muted small">${where}오류 코드 ${esc(error.code)}</p>
     </div>
     ${canRetry ? actions(RETRY_BUTTON, RESCAN_OUTLINE) : actions(RESCAN_BUTTON)}`;
 }
@@ -99,7 +101,10 @@ function renderError(el, error, barcode) {
 // 제품 결과
 function renderProduct(el, data, verdict, myIds) {
   const p = data.product ?? {};
-  const subtitle = [p.maker, p.category, `바코드 ${data.barcode}`].filter(Boolean).join(" · ");
+  const fromOcr = data.source === "ocr";
+  const barcodeText = data.barcode ? `바코드 ${data.barcode}` : null;
+  const subtitle = (fromOcr ? ["원재료 사진으로 확인", barcodeText] : [p.maker, p.category, barcodeText])
+    .filter(Boolean).join(" · ");
   const basis = myIds.length > 0
     ? `판정 기준: 내 알레르기 (${myIds.map(allergenName).join(", ")})`
     : "판정 기준: 22종 전체 (내 알레르기를 등록하지 않음)";
@@ -108,7 +113,7 @@ function renderProduct(el, data, verdict, myIds) {
     el.innerHTML = `
       ${productCard(p.name ?? "이름 없는 제품", subtitle)}
       ${verdictBox("unknown")}
-      ${actions(OCR_BUTTON, RESCAN_OUTLINE)}`;
+      ${actions(fromOcr ? OCR_EDIT_BUTTON : OCR_BUTTON, RESCAN_OUTLINE)}`;
     return;
   }
 
@@ -120,7 +125,7 @@ function renderProduct(el, data, verdict, myIds) {
     ${ingredientSection(data.ingredients, verdict)}
     ${FINAL_CHECK}
     <p class="muted small">${esc(basis)}</p>
-    ${actions(RESCAN_BUTTON)}`;
+    ${fromOcr ? actions(RESCAN_BUTTON, OCR_EDIT_BUTTON) : actions(RESCAN_BUTTON)}`;
 }
 
 // 판정 상자 아래 이름표: 확정은 빨강, 가능성·혼입 주의는 노랑

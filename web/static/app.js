@@ -220,10 +220,15 @@ function showResult() {
 els.result.addEventListener("click", (e) => {
   const action = e.target.closest("[data-action]")?.dataset.action;
   if (action === "retry") {
-    handleBarcode(lastResult.barcode, "다시 시도");
+    if (lastResult.from === "ocr") showView("ocr"); // 원재료 분석이 실패했으면 수정 화면으로
+    else handleBarcode(lastResult.barcode, "다시 시도");
   } else if (action === "rescan") {
     showView("scan");
     startCamera();
+  } else if (action === "ocr") {
+    openOcr({ barcode: lastResult.barcode, productName: lastResult.data.product?.name });
+  } else if (action === "ocr-edit") {
+    showView("ocr"); // 고친 글자가 그대로 남아 있다
   }
 });
 
@@ -239,19 +244,20 @@ const views = {
   scan: document.getElementById("view-scan"),
   result: els.result,
   allergens: document.getElementById("view-allergens"),
+  ocr: document.getElementById("view-ocr"),
 };
-const VIEW_TITLES = { scan: "제품 스캔", result: "확인 결과", allergens: "내 알레르기" };
+const VIEW_TITLES = { scan: "제품 스캔", result: "확인 결과", allergens: "내 알레르기", ocr: "원재료 촬영" };
 const appbarTitle = document.getElementById("appbar-title");
 const backBtn = document.getElementById("back-btn");
 const tabs = document.querySelectorAll(".tab");
 
 let currentView = "scan";
-let returnView = "scan"; // 내 알레르기 화면을 닫으면 돌아갈 화면
+const returnTo = {}; // 내 알레르기·원재료 촬영 화면을 닫으면 돌아갈 화면
 
 // 화면 하나만 보이게 하고, 제목·뒤로 버튼·탭 표시를 맞춘다
 function showView(name) {
   if (name !== "scan") stopCamera(); // 스캔 화면을 떠나면 카메라 끄기
-  if (name === "allergens" && currentView !== "allergens") returnView = currentView;
+  if ((name === "allergens" || name === "ocr") && currentView !== name) returnTo[name] = currentView;
   for (const [key, el] of Object.entries(views)) {
     el.hidden = key !== name;
   }
@@ -264,12 +270,8 @@ function showView(name) {
 }
 
 backBtn.addEventListener("click", () => {
-  if (currentView === "allergens") {
-    showMyAllergens(); // 저장하지 않고 나가면 원래대로
-    showView(returnView);
-  } else {
-    showView("scan");
-  }
+  if (currentView === "allergens") showMyAllergens(); // 저장하지 않고 나가면 원래대로
+  showView(returnTo[currentView] ?? "scan");
 });
 
 tabs.forEach((tab) => {
@@ -308,7 +310,6 @@ els.manualForm.addEventListener("submit", (e) => {
   }
   handleBarcode(code, "직접 입력");
 });
-
 
 
 // ---------- 내 알레르기 ----------
@@ -350,7 +351,7 @@ pickerEls.saveBtn.addEventListener("click", () => {
   saveMyAllergens(myAllergens);
   showMyAllergens();
   if (lastResult) showResult(); // 결과가 있으면 바뀐 기준으로 다시 판정
-  showView(returnView);
+  showView(returnTo.allergens ?? "scan");
 });
 
 renderAllergenOptions();
