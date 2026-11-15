@@ -1,27 +1,26 @@
 // 결과 화면 그리기
 // 화면에 넣는 글자는 서버에서 온 값이라 esc()로 감싸서 넣는다 (HTML로 해석되지 않게)
 
+// 간단한 선 아이콘 (SVG)
+const ICONS = {
+  red: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.5"/>',
+  yellow: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16v.5"/>',
+  green: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
+  unknown: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5v.4M12 16.8v.2"/>',
+  document: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h4"/>',
+  box: '<path d="M3 7.5l9-4.5 9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.2"/>',
+};
+
+function icon(name) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+}
+
 const VERDICTS = {
-  red: {
-    badge: "위험",
-    title: "알레르기 성분이 들어 있어요",
-    desc: "등록한 알레르기 성분이 원재료에서 확인됐어요.",
-  },
-  yellow: {
-    badge: "주의",
-    title: "확인이 필요해요",
-    desc: "알레르기 성분이 들어 있을 수 있어요. 포장 표시를 꼭 확인하세요.",
-  },
-  green: {
-    badge: "미검출",
-    title: "등록한 알레르기 성분을 찾지 못했어요",
-    desc: "그래도 포장의 원재료 표시를 한 번 더 확인하세요.",
-  },
-  unknown: {
-    badge: "확인 불가",
-    title: "원재료 정보를 확인할 수 없어요",
-    desc: "포장의 원재료명을 직접 확인해주세요. (원재료 촬영 기능은 준비 중이에요)",
-  },
+  red: { title: "알레르기 성분 포함", desc: "" },
+  yellow: { title: "확인이 필요해요", desc: "들어 있을 수 있어요. 포장 표시를 꼭 확인하세요." },
+  green: { title: "알레르기 성분을 찾지 못했어요", desc: "포장의 원재료 표시를 한 번 더 확인하세요." },
+  unknown: { title: "원재료 정보를 확인할 수 없어요", desc: "포장의 원재료명을 직접 확인해 주세요." },
 };
 
 function esc(text) {
@@ -32,99 +31,157 @@ function esc(text) {
     .replaceAll('"', "&quot;");
 }
 
-function verdictBox(color, title, desc) {
+function pill(text, tone) {
+  return `<span class="pill pill-${tone}">${esc(text)}</span>`;
+}
+
+// 가운데 큰 판정 상자. pills: 판정 아래에 보여줄 알레르기 이름표
+function verdictBox(color, { title, desc, iconName, pills = "" } = {}) {
   const v = VERDICTS[color];
+  const d = desc ?? v.desc;
   return `
     <div class="verdict verdict-${color}">
-      <span class="verdict-badge">${v.badge}</span>
+      <span class="verdict-icon">${icon(iconName ?? color)}</span>
       <p class="verdict-title">${esc(title ?? v.title)}</p>
-      <p class="verdict-desc">${esc(desc ?? v.desc)}</p>
+      ${pills ? `<div class="pills">${pills}</div>` : ""}
+      ${d ? `<p class="verdict-desc">${esc(d)}</p>` : ""}
     </div>`;
 }
 
-const RESCAN_BUTTON = `<button type="button" data-action="rescan">다른 제품 스캔</button>`;
+function productCard(name, subtitle) {
+  return `
+    <div class="product">
+      <div class="product-thumb">${icon("box")}</div>
+      <div>
+        <h2 class="product-name">${esc(name)}</h2>
+        <p class="muted">${esc(subtitle)}</p>
+      </div>
+    </div>`;
+}
+
+function actions(...buttons) {
+  return `<div class="result-actions">${buttons.join("")}</div>`;
+}
+
+const RESCAN_BUTTON = `<button type="button" class="btn" data-action="rescan">다른 제품 스캔</button>`;
+const RESCAN_OUTLINE = `<button type="button" class="btn btn-outline" data-action="rescan">다른 제품 스캔</button>`;
+const RETRY_BUTTON = `<button type="button" class="btn" data-action="retry">다시 시도</button>`;
+const OCR_BUTTON = `<button type="button" class="btn" disabled>원재료 촬영하기 (준비 중)</button>`;
+const FINAL_CHECK = `<p class="note">${icon("info")}<span>제품 포장의 알레르기 표시를 최종 확인해 주세요.</span></p>`;
 
 // 조회 중
 function renderLoading(el, barcode) {
-  el.innerHTML = `<p class="muted">바코드 ${esc(barcode)}의 제품 정보를 찾는 중…</p>`;
+  el.innerHTML = `<p class="loading">바코드 ${esc(barcode)}의 제품 정보를 찾는 중…</p>`;
 }
 
 // 오류 (제품 없음 포함)
 function renderError(el, error, barcode) {
   if (error.code === "PRODUCT_NOT_FOUND") {
     el.innerHTML = `
-      ${verdictBox("unknown", "등록되지 않은 제품이에요")}
-      <p class="muted">바코드 ${esc(barcode)}</p>
-      <div class="row">${RESCAN_BUTTON}</div>`;
+      ${verdictBox("unknown", {
+        iconName: "document",
+        title: "등록된 제품 정보가 없어요",
+        desc: "원재료를 촬영하면 확인할 수 있어요.",
+      })}
+      <p class="muted small center">바코드 ${esc(barcode)}</p>
+      ${actions(OCR_BUTTON, RESCAN_OUTLINE)}`;
     return;
   }
   const canRetry = error.code !== "INVALID_BARCODE";
   el.innerHTML = `
-    <p class="error-text">${esc(error.message)}</p>
-    <p class="muted">바코드 ${esc(barcode)} · 오류 코드 ${esc(error.code)}</p>
-    <div class="row">
-      ${canRetry ? `<button type="button" data-action="retry">다시 시도</button>` : ""}
-      ${RESCAN_BUTTON}
-    </div>`;
+    <div class="card">
+      <p class="error-text">${esc(error.message)}</p>
+      <p class="muted small">바코드 ${esc(barcode)} · 오류 코드 ${esc(error.code)}</p>
+    </div>
+    ${canRetry ? actions(RETRY_BUTTON, RESCAN_OUTLINE) : actions(RESCAN_BUTTON)}`;
 }
 
 // 제품 결과
 function renderProduct(el, data, verdict, myIds) {
   const p = data.product ?? {};
-  const meta = [p.maker, p.category, `바코드 ${data.barcode}`].filter(Boolean);
+  const subtitle = [p.maker, p.category, `바코드 ${data.barcode}`].filter(Boolean).join(" · ");
   const basis = myIds.length > 0
     ? `판정 기준: 내 알레르기 (${myIds.map(allergenName).join(", ")})`
     : "판정 기준: 22종 전체 (내 알레르기를 등록하지 않음)";
 
+  if (verdict.color === "unknown") {
+    el.innerHTML = `
+      ${productCard(p.name ?? "이름 없는 제품", subtitle)}
+      ${verdictBox("unknown")}
+      ${actions(OCR_BUTTON, RESCAN_OUTLINE)}`;
+    return;
+  }
+
   el.innerHTML = `
-    ${verdictBox(verdict.color)}
-    <h2 class="product-name">${esc(p.name ?? "이름 없는 제품")}</h2>
-    <p class="muted">${meta.map(esc).join(" · ")}</p>
-    ${foundSection(verdict)}
+    ${productCard(p.name ?? "이름 없는 제품", subtitle)}
+    ${verdictBox(verdict.color, { pills: verdictPills(verdict, myIds) })}
+    ${evidenceSection(verdict)}
     ${cautionSection(verdict.cautions)}
     ${ingredientSection(data.ingredients, verdict)}
-    ${othersSection(verdict.others)}
+    ${FINAL_CHECK}
     <p class="muted small">${esc(basis)}</p>
-    <div class="row">${RESCAN_BUTTON}</div>`;
+    ${actions(RESCAN_BUTTON)}`;
 }
 
-// 내 알레르기 중 검출된 것 + 근거 원재료
-function foundSection(verdict) {
-  const items = [
-    ...verdict.confirmed.map((a) => ({ ...a, label: "" })),
-    ...verdict.possible.map((a) => ({ ...a, label: " (가능성)" })),
-  ];
-  if (items.length === 0) return "";
+// 판정 상자 아래 이름표: 확정은 빨강, 가능성·혼입 주의는 노랑
+function verdictPills(verdict, myIds) {
+  const isTarget = (id) => myIds.length === 0 || myIds.includes(id);
+  const names = new Map(); // 같은 알레르기가 두 번 나오지 않게
+  verdict.confirmed.forEach((a) => names.set(a.id, pill(a.name, "red")));
+  verdict.possible.forEach((a) => names.has(a.id) || names.set(a.id, pill(a.name, "yellow")));
+  if (verdict.color === "yellow") {
+    verdict.cautions.flatMap((c) => c.allergenIds).forEach((id) => {
+      if (!names.has(id) && isTarget(id)) names.set(id, pill(allergenName(id), "yellow"));
+    });
+  }
+  return [...names.values()].join("");
+}
+
+// 검출 근거: 원재료 → 알레르기
+function evidenceSection(verdict) {
+  const rows = [
+    ...verdict.confirmed.map((a) => ({ a, tone: "red", label: a.name })),
+    ...verdict.possible.map((a) => ({ a, tone: "yellow", label: `${a.name} (가능성)` })),
+  ].flatMap(({ a, tone, label }) => a.matched.map((ing) => `
+      <li>
+        <span class="ing-name">${esc(ing)}</span>
+        <span class="arrow">→</span>
+        ${pill(label, tone)}
+      </li>`));
+  if (rows.length === 0) return "";
   return `
-    <h3>내 알레르기 중 검출</h3>
-    <ul class="found-list">
-      ${items.map((a) => `
-        <li class="found-${a.level}">
-          <strong>${esc(a.name)}${a.label}</strong>
-          <span class="muted">← ${a.matched.map(esc).join(", ")}</span>
-        </li>`).join("")}
-    </ul>`;
+    <div class="card">
+      <h3 class="section-title">검출 근거</h3>
+      <ul class="evidence">${rows.join("")}</ul>
+      ${othersSection(verdict.others)}
+    </div>`;
 }
 
 function cautionSection(cautions) {
   if (cautions.length === 0) return "";
   return `
-    <h3>혼입 주의</h3>
-    <ul class="caution-list">
-      ${cautions.map((c) => `<li>${esc(c.text)}</li>`).join("")}
-    </ul>`;
+    <div class="card">
+      <h3 class="section-title">혼입 주의</h3>
+      <ul class="caution-list">
+        ${cautions.map((c) => `<li>${esc(c.text)}</li>`).join("")}
+      </ul>
+    </div>`;
 }
 
 // 원재료 목록. 내 알레르기의 근거가 된 원재료는 강조
 function ingredientSection(ingredients, verdict) {
   if (!ingredients?.available) return "";
   const hits = new Set([...verdict.confirmed, ...verdict.possible].flatMap((a) => a.matched));
+  const hasEvidence = hits.size > 0;
   return `
-    <h3>원재료</h3>
-    <p class="ingredients">
-      ${ingredients.list.map((item) =>
-        `<span class="${hits.has(item) ? "ing hit" : "ing"}">${esc(item)}</span>`).join("")}
-    </p>`;
+    <div class="card">
+      <h3 class="section-title">원재료</h3>
+      <p class="ingredients">
+        ${ingredients.list.map((item) =>
+          `<span class="${hits.has(item) ? "ing hit" : "ing"}">${esc(item)}</span>`).join("")}
+      </p>
+      ${hasEvidence ? "" : othersSection(verdict.others)}
+    </div>`;
 }
 
 // 내 알레르기는 아니지만 들어 있는 성분 (참고용)

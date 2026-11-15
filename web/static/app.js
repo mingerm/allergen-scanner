@@ -104,7 +104,7 @@ async function startCamera() {
     // 스캔이 진짜 시작될 때까지 기다린 뒤에 끄기 버튼을 보여준다
     await waitUntilScanning(s);
     if (handling) return; // 켜지자마자 바로 읽어서 이미 꺼진 경우
-    setStatus("바코드를 네모 칸 안에 가로로 맞춰주세요.");
+    setStatus(""); // 안내는 카메라 화면 위 힌트로 보여준다
     els.startBtn.hidden = true;
     els.stopBtn.hidden = false;
   } catch (err) {
@@ -197,9 +197,8 @@ let lastResult = null;  // 마지막 조회 결과 { barcode, data }. 내 알레
 async function handleBarcode(code, source) {
   setStatus("");
   const requestId = ++lastRequest;
-  els.result.hidden = false;
   renderLoading(els.result, code);
-  els.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  showView("result");
 
   const data = await fetchProduct(code);
   if (requestId !== lastRequest) return; // 그사이 다른 바코드를 읽었으면 이 응답은 버림
@@ -223,8 +222,7 @@ els.result.addEventListener("click", (e) => {
   if (action === "retry") {
     handleBarcode(lastResult.barcode, "다시 시도");
   } else if (action === "rescan") {
-    els.result.hidden = true;
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    showView("scan");
     startCamera();
   }
 });
@@ -233,6 +231,57 @@ function setStatus(message, type) {
   els.status.textContent = message;
   els.status.classList.toggle("error", type === "error");
 }
+
+
+// ---------- 화면 전환 ----------
+
+const views = {
+  scan: document.getElementById("view-scan"),
+  result: els.result,
+  allergens: document.getElementById("view-allergens"),
+};
+const VIEW_TITLES = { scan: "제품 스캔", result: "확인 결과", allergens: "내 알레르기" };
+const appbarTitle = document.getElementById("appbar-title");
+const backBtn = document.getElementById("back-btn");
+const tabs = document.querySelectorAll(".tab");
+
+let currentView = "scan";
+let returnView = "scan"; // 내 알레르기 화면을 닫으면 돌아갈 화면
+
+// 화면 하나만 보이게 하고, 제목·뒤로 버튼·탭 표시를 맞춘다
+function showView(name) {
+  if (name !== "scan") stopCamera(); // 스캔 화면을 떠나면 카메라 끄기
+  if (name === "allergens" && currentView !== "allergens") returnView = currentView;
+  for (const [key, el] of Object.entries(views)) {
+    el.hidden = key !== name;
+  }
+  appbarTitle.textContent = VIEW_TITLES[name];
+  backBtn.hidden = name === "scan";
+  const activeTab = name === "allergens" ? "allergens" : "scan";
+  tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === activeTab));
+  currentView = name;
+  window.scrollTo(0, 0);
+}
+
+backBtn.addEventListener("click", () => {
+  if (currentView === "allergens") {
+    showMyAllergens(); // 저장하지 않고 나가면 원래대로
+    showView(returnView);
+  } else {
+    showView("scan");
+  }
+});
+
+tabs.forEach((tab) => {
+  tab.addEventListener("click", () => {
+    if (tab.dataset.tab === "allergens") {
+      showView("allergens");
+    } else {
+      if (currentView === "allergens") showMyAllergens();
+      showView("scan");
+    }
+  });
+});
 
 
 // ---------- 이벤트 연결 ----------
@@ -267,7 +316,6 @@ els.manualForm.addEventListener("submit", (e) => {
 const pickerEls = {
   summary: document.getElementById("my-allergens-summary"),
   editBtn: document.getElementById("edit-allergens-btn"),
-  picker: document.getElementById("allergen-picker"),
   options: document.getElementById("allergen-options"),
   saveBtn: document.getElementById("save-allergens-btn"),
 };
@@ -283,34 +331,28 @@ function renderAllergenOptions() {
     </label>`).join("");
 }
 
-// 저장된 값대로 체크 상태와 요약 문구를 맞춘다
+// 저장된 값대로 체크 상태와 스캔 화면의 이름표를 맞춘다
 function showMyAllergens() {
   pickerEls.options.querySelectorAll("input").forEach((input) => {
     input.checked = myAllergens.includes(input.value);
   });
-  pickerEls.summary.textContent = myAllergens.length > 0
-    ? myAllergens.map(allergenName).join(", ")
-    : "등록한 알레르기가 없어요. 22종 전체를 기준으로 판정해요.";
+  pickerEls.summary.innerHTML = myAllergens.length > 0
+    ? myAllergens.map((id) => `<span class="pill">${allergenName(id)}</span>`).join("")
+    : `<span class="muted">없음 · 22종 전체 기준</span>`;
+  pickerEls.editBtn.textContent = myAllergens.length > 0 ? "변경" : "등록";
 }
 
-function togglePicker(open) {
-  pickerEls.picker.hidden = !open;
-  pickerEls.editBtn.textContent = open ? "닫기" : "변경";
-  if (!open) showMyAllergens(); // 저장하지 않고 닫으면 원래대로
-}
-
-pickerEls.editBtn.addEventListener("click", () => {
-  togglePicker(pickerEls.picker.hidden);
-});
+pickerEls.editBtn.addEventListener("click", () => showView("allergens"));
 
 pickerEls.saveBtn.addEventListener("click", () => {
   const checked = pickerEls.options.querySelectorAll("input:checked");
   myAllergens = [...checked].map((input) => input.value);
   saveMyAllergens(myAllergens);
-  togglePicker(false);
-  if (lastResult) showResult();
+  showMyAllergens();
+  if (lastResult) showResult(); // 결과가 있으면 바뀐 기준으로 다시 판정
+  showView(returnView);
 });
 
 renderAllergenOptions();
 showMyAllergens();
-togglePicker(myAllergens.length === 0); // 처음 온 사람은 바로 고를 수 있게 열어둠
+showView("scan");
