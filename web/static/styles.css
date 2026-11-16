@@ -365,34 +365,58 @@ input[type="text"]:focus { outline: 2px solid var(--primary); border-color: tran
 .result-actions .btn { width: 100%; }
 
 /* ========== 화면 4: 원재료 촬영 (OCR) ========== */
-.photo-box {
+/* 사진 칸: 카메라 화면처럼 어둡게, 가운데 청록 모서리 */
+.photo-stage {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 240px;
-  margin-top: 16px;
+  height: 340px;
   overflow: hidden;
   border-radius: var(--radius);
   background: #1f2a2a;
 }
-.photo-box img {
-  display: block;
+.photo-stage img {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-height: 360px;
-  object-fit: contain;
+  height: 100%;
+  object-fit: cover;
 }
-.photo-box img[hidden] { display: none; } /* display를 지정해서 hidden이 안 먹는 것 방지 */
+.photo-stage img[hidden] { display: none; } /* display를 지정해서 hidden이 안 먹는 것 방지 */
 .photo-idle {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
+  padding: 0 32px;
   color: #cfe3e1;
+  text-align: center;
 }
-.photo-idle svg { width: 48px; height: 48px; stroke-width: 1.5; }
-.photo-idle p { margin: 0; }
-#ocr-preview:not([hidden]) + .photo-idle { display: none; }
+.photo-idle svg { width: 44px; height: 44px; stroke-width: 1.5; }
+.photo-idle p { margin: 0; font-size: 0.9rem; }
+#ocr-preview:not([hidden]) ~ .photo-idle { display: none; }
+.has-sheet .photo-stage { height: 240px; } /* 시트가 열리면 사진 칸을 줄인다 */
+
+/* 네 모서리 표시: 선 8개를 배경으로 그린다 */
+.frame-corners {
+  position: absolute;
+  inset: 16% 7%;
+  pointer-events: none;
+  --c: #5fd0c5;
+  --len: 30px;
+  --w: 4px;
+  background:
+    linear-gradient(var(--c), var(--c)) top left / var(--len) var(--w),
+    linear-gradient(var(--c), var(--c)) top left / var(--w) var(--len),
+    linear-gradient(var(--c), var(--c)) top right / var(--len) var(--w),
+    linear-gradient(var(--c), var(--c)) top right / var(--w) var(--len),
+    linear-gradient(var(--c), var(--c)) bottom left / var(--len) var(--w),
+    linear-gradient(var(--c), var(--c)) bottom left / var(--w) var(--len),
+    linear-gradient(var(--c), var(--c)) bottom right / var(--len) var(--w),
+    linear-gradient(var(--c), var(--c)) bottom right / var(--w) var(--len);
+  background-repeat: no-repeat;
+}
 
 .photo-reading {
   position: absolute;
@@ -420,6 +444,48 @@ input[type="text"]:focus { outline: 2px solid var(--primary); border-color: tran
 
 .row .file-btn { flex: 1; }
 .file-btn:has(input:disabled) { opacity: 0.45; cursor: default; }
+
+/* 아래에서 올라오는 시트 (사진 아래쪽을 살짝 덮음) */
+.sheet {
+  position: relative;
+  z-index: 1;
+  margin-top: -28px;
+  padding: 20px 16px 12px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.12);
+}
+.sheet[hidden] { display: none; }
+/* 안내 문구가 없으면 시트가 사진을 살짝 덮고, 문구가 있으면 문구 아래에 붙는다 */
+#ocr-status:empty { min-height: 0; margin: 0; }
+#ocr-status:not(:empty) + .sheet { margin-top: 8px; }
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.sheet-head h2 { margin: 0; font-size: 0.95rem; }
+.sheet .muted.small { margin-top: 10px; }
+.sheet .btn-block { margin-top: 14px; }
+
+/* 인식된 원재료: 밀가루 · 설탕 · 유청단백 */
+.ocr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+  margin: 0;
+  font-size: 1rem;
+}
+.ocr-chips[hidden] { display: none; }
+.ocr-chip { padding: 2px 6px; border-radius: 6px; }
+.ocr-sep { margin: 0 2px; color: var(--muted); }
+.ocr-chip.hit {
+  background: #fde68a;
+  color: #6b4e00;
+  font-weight: 700;
+}
 
 textarea {
   display: block;

@@ -315,8 +315,8 @@ els.manualForm.addEventListener("submit", (e) => {
 // ---------- 내 알레르기 ----------
 
 const pickerEls = {
-  summary: document.getElementById("my-allergens-summary"),
-  editBtn: document.getElementById("edit-allergens-btn"),
+  summaries: document.querySelectorAll(".my-allergen-pills"),  // 스캔·원재료 촬영 화면의 이름표 칸
+  editLinks: document.querySelectorAll(".edit-allergens-link"), // 그 옆의 '변경' 버튼들
   options: document.getElementById("allergen-options"),
   saveBtn: document.getElementById("save-allergens-btn"),
 };
@@ -337,13 +337,14 @@ function showMyAllergens() {
   pickerEls.options.querySelectorAll("input").forEach((input) => {
     input.checked = myAllergens.includes(input.value);
   });
-  pickerEls.summary.innerHTML = myAllergens.length > 0
+  const pills = myAllergens.length > 0
     ? myAllergens.map((id) => `<span class="pill">${allergenName(id)}</span>`).join("")
     : `<span class="muted">없음 · 22종 전체 기준</span>`;
-  pickerEls.editBtn.textContent = myAllergens.length > 0 ? "변경" : "등록";
+  pickerEls.summaries.forEach((el) => { el.innerHTML = pills; });
+  pickerEls.editLinks.forEach((btn) => { btn.textContent = myAllergens.length > 0 ? "변경" : "등록"; });
 }
 
-pickerEls.editBtn.addEventListener("click", () => showView("allergens"));
+pickerEls.editLinks.forEach((btn) => btn.addEventListener("click", () => showView("allergens")));
 
 pickerEls.saveBtn.addEventListener("click", () => {
   const checked = pickerEls.options.querySelectorAll("input:checked");
@@ -351,6 +352,7 @@ pickerEls.saveBtn.addEventListener("click", () => {
   saveMyAllergens(myAllergens);
   showMyAllergens();
   if (lastResult) showResult(); // 결과가 있으면 바뀐 기준으로 다시 판정
+  renderOcrChips();             // 원재료 촬영 화면의 노랑 강조도 다시
   showView(returnTo.allergens ?? "scan");
 });
 

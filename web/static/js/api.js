@@ -1,9 +1,9 @@
-// 서버에서 제품 정보 가져오기 (API 명세 2~4번)
+// 서버에서 제품 정보 가져오기 
 // 백엔드 API가 준비되기 전에는 USE_MOCK = true 로 두고 mock 파일을 읽는다
 
 const USE_MOCK = true;
 
-// mock 바코드 → 파일 (API 명세 7번 표)
+// mock 바코드 → 파일 
 const MOCK_FILES = {
   "8800000000015": "product-allergen.json",
   "8800000000022": "product-many-allergens.json",
@@ -105,7 +105,8 @@ async function analyzeIngredients(text, barcode) {
 // ---------- OCR mock (백엔드·OCR 서버가 준비되기 전까지만 사용) ----------
 
 const MOCK_OCR_TEXT =
-  "밀가루(밀:미국산), 설탕, 쇼트닝(대두유), 유청단백분말(우유), 대두레시틴, 정제소금, 합성향료\n" +
+  "원재료명: 밀가루, 설탕, 유청단백, 대두레시틴, 정제소금, 합성향료\n" +
+  "우유, 대두, 밀 함유\n" +
   "이 제품은 땅콩, 호두를 사용한 제품과 같은 제조시설에서 제조하고 있습니다.";
 
 async function mockRecognize(file) {
@@ -145,22 +146,24 @@ const MOCK_KEYWORDS = {
 
 async function mockAnalyze(text, barcode) {
   await new Promise((resolve) => setTimeout(resolve, 400));
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = text.split("\n").map((l) => l.replace(/^원재료명\s*[:：]?\s*/, "").trim()).filter(Boolean);
   const cautionLines = lines.filter((l) => l.includes("제조시설") || l.includes("혼입"));
-  const ingredientText = lines.filter((l) => !cautionLines.includes(l)).join(", ");
+  const containsLines = lines.filter((l) => l.endsWith("함유")); // "우유, 대두, 밀 함유" 같은 표시 문구
+  const ingredientText = lines.filter((l) => !cautionLines.includes(l) && !containsLines.includes(l)).join(", ");
   const list = splitIngredients(ingredientText);
 
+  const has = (str, id) => MOCK_KEYWORDS[id].some((w) => str.includes(w));
   const allergens = [];
   for (const a of ALLERGENS) {
-    const words = MOCK_KEYWORDS[a.id];
-    const matched = list.filter((item) => words.some((w) => item.includes(w)));
+    const matched = list.filter((item) => has(item, a.id));
+    containsLines.forEach((line) => { if (has(line, a.id) && matched.length === 0) matched.push(line); });
     if (matched.length > 0) {
       allergens.push({ id: a.id, name: a.name, level: "confirmed", matched });
     }
   }
   const cautions = cautionLines.map((line) => ({
     text: line,
-    allergenIds: ALLERGENS.filter((a) => MOCK_KEYWORDS[a.id].some((w) => line.includes(w))).map((a) => a.id),
+    allergenIds: ALLERGENS.filter((a) => has(line, a.id)).map((a) => a.id),
   }));
 
   return {

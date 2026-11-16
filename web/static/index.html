@@ -30,8 +30,8 @@
       <section id="view-scan" class="view">
         <div class="allergy-strip">
           <span class="strip-label">내 알레르기</span>
-          <div id="my-allergens-summary" class="pills"></div>
-          <button type="button" id="edit-allergens-btn" class="link-btn">변경</button>
+          <div id="my-allergens-summary" class="pills my-allergen-pills"></div>
+          <button type="button" id="edit-allergens-btn" class="link-btn edit-allergens-link">변경</button>
         </div>
 
         <div class="scanner">
@@ -75,40 +75,58 @@
 
       <!-- 화면 4: 원재료 촬영 (OCR) -->
       <section id="view-ocr" class="view" hidden>
-        <p class="lead">포장의 원재료명 부분을 찍어 주세요</p>
-        <p class="muted">글자가 잘 보이게, 화면에 꽉 차게 찍으면 더 정확해요.</p>
+        <div class="allergy-strip">
+          <span class="strip-label">내 알레르기</span>
+          <div class="pills my-allergen-pills"></div>
+          <button type="button" class="link-btn edit-allergens-link">변경</button>
+        </div>
 
-        <div class="photo-box">
+        <div class="photo-stage">
           <img id="ocr-preview" alt="촬영한 원재료 사진" hidden>
           <div class="photo-idle">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg>
-            <p>아직 사진이 없어요</p>
+            <p>원재료명 부분을 네모 안에 맞춰 찍어 주세요</p>
           </div>
+          <span class="frame-corners" aria-hidden="true"></span>
           <div id="ocr-reading" class="photo-reading" hidden>
             <span class="spinner"></span>
             원재료를 읽는 중…
           </div>
         </div>
 
-        <div class="row">
-          <label class="btn file-btn">
-            사진 찍기
-            <input type="file" id="ocr-camera-input" accept="image/*" capture="environment">
-          </label>
-          <label class="btn btn-outline file-btn">
-            사진 고르기
-            <input type="file" id="ocr-file-input" accept="image/*">
-          </label>
+        <div id="ocr-capture">
+          <div class="row">
+            <label class="btn file-btn">
+              사진 찍기
+              <input type="file" id="ocr-camera-input" accept="image/*" capture="environment">
+            </label>
+            <label class="btn btn-outline file-btn">
+              사진 고르기
+              <input type="file" id="ocr-file-input" accept="image/*">
+            </label>
+          </div>
+          <button type="button" id="ocr-manual-btn" class="btn btn-ghost">사진 없이 직접 입력하기</button>
         </div>
         <p id="ocr-status" class="status" role="status" aria-live="polite"></p>
 
-        <div id="ocr-review" class="card" hidden>
-          <h2>인식된 원재료</h2>
-          <textarea id="ocr-text" rows="6" placeholder="예: 밀가루, 설탕, 우유, 대두유"></textarea>
-          <p class="muted small">인식된 내용을 확인하고 틀린 글자는 고쳐 주세요.</p>
+        <!-- 아래에서 올라오는 결과 시트 -->
+        <div id="ocr-sheet" class="sheet" hidden>
+          <div class="sheet-head">
+            <h2>인식된 원재료</h2>
+            <button type="button" id="ocr-edit-btn" class="link-btn">수정</button>
+          </div>
+          <p id="ocr-chips" class="ocr-chips"></p>
+          <p id="ocr-notes" class="muted small"></p>
+
+          <div id="ocr-editor" hidden>
+            <textarea id="ocr-text" rows="5" placeholder="예: 밀가루, 설탕, 우유, 대두유"></textarea>
+            <button type="button" id="ocr-apply-btn" class="btn btn-outline btn-block">수정 완료</button>
+          </div>
+
+          <p class="muted small">인식한 내용을 확인해 주세요.</p>
           <button type="button" id="ocr-analyze-btn" class="btn btn-block">알레르기 성분 확인</button>
+          <button type="button" id="ocr-retake-btn" class="btn btn-ghost">다시 찍기</button>
         </div>
-        <button type="button" id="ocr-manual-btn" class="btn btn-ghost">사진 없이 직접 입력하기</button>
       </section>
     </main>
 
