@@ -2,8 +2,7 @@
 .env.*
 !.env.example
 .DS_Store
-**/.venv/
-ocr/.venv-smoke/
+**/.venv*/
 **/__pycache__/
 **/.pytest_cache/
 **/.ruff_cache/
