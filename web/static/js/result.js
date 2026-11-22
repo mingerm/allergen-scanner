@@ -67,12 +67,13 @@ const RESCAN_BUTTON = `<button type="button" class="btn" data-action="rescan">�
 const RESCAN_OUTLINE = `<button type="button" class="btn btn-outline" data-action="rescan">다른 제품 스캔</button>`;
 const RETRY_BUTTON = `<button type="button" class="btn" data-action="retry">다시 시도</button>`;
 const OCR_BUTTON = `<button type="button" class="btn" data-action="ocr">원재료 촬영하기</button>`;
+const OCR_OUTLINE = `<button type="button" class="btn btn-outline" data-action="ocr">원재료 촬영하기</button>`;
 const OCR_EDIT_BUTTON = `<button type="button" class="btn btn-outline" data-action="ocr-edit">원재료 다시 고치기</button>`;
 const FINAL_CHECK = `<p class="note">${icon("info")}<span>제품 포장의 알레르기 표시를 최종 확인해 주세요.</span></p>`;
 
 // 조회 중
-function renderLoading(el, barcode) {
-  el.innerHTML = `<p class="loading">바코드 ${esc(barcode)}의 제품 정보를 찾는 중…</p>`;
+function renderLoading(el, barcode, message) {
+  el.innerHTML = `<p class="loading">${esc(message ?? `바코드 ${barcode}의 제품 정보를 찾는 중…`)}</p>`;
 }
 
 // 오류 (제품 없음 포함)
@@ -90,12 +91,16 @@ function renderError(el, error, barcode) {
   }
   const canRetry = error.code !== "INVALID_BARCODE";
   const where = barcode ? `바코드 ${esc(barcode)} · ` : "";
+  // 식품안전나라 오류면 다시 시도와 원재료 촬영 둘 다 고를 수 있게
+  const buttons = error.code === "UPSTREAM_ERROR" ? actions(RETRY_BUTTON, OCR_OUTLINE)
+    : canRetry ? actions(RETRY_BUTTON, RESCAN_OUTLINE)
+    : actions(RESCAN_BUTTON);
   el.innerHTML = `
     <div class="card">
       <p class="error-text">${esc(error.message)}</p>
       <p class="muted small">${where}오류 코드 ${esc(error.code)}</p>
     </div>
-    ${canRetry ? actions(RETRY_BUTTON, RESCAN_OUTLINE) : actions(RESCAN_BUTTON)}`;
+    ${buttons}`;
 }
 
 // 제품 결과
@@ -117,9 +122,16 @@ function renderProduct(el, data, verdict, myIds) {
     return;
   }
 
+  const pills = verdictPills(verdict, myIds);
+  let desc; // 서버가 근거 없이 색만 보냈을 때의 안내 (undefined면 기본 문구)
+  if (!pills && verdict.color === "red") desc = "내 알레르기 성분이 들어 있어요. 원재료를 확인해 주세요.";
+  if (!pills && verdict.color === "yellow" && fromOcr) {
+    desc = "사진으로 읽은 결과라 빠진 글자가 있을 수 있어요. 포장 표시를 꼭 확인하세요.";
+  }
+
   el.innerHTML = `
     ${productCard(p.name ?? "이름 없는 제품", subtitle)}
-    ${verdictBox(verdict.color, { pills: verdictPills(verdict, myIds) })}
+    ${verdictBox(verdict.color, { pills, desc })}
     ${evidenceSection(verdict)}
     ${cautionSection(verdict.cautions)}
     ${ingredientSection(data.ingredients, verdict)}

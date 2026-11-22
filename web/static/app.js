@@ -191,7 +191,7 @@ async function scanImageFile(file) {
 // ---------- 공통 ----------
 
 let lastRequest = 0;    // 요청 번호. 늦게 도착한 옛 응답을 버리는 데 씀
-let lastResult = null;  // 마지막 조회 결과 { barcode, data }. 내 알레르기를 바꾸면 다시 판정
+let lastResult = null;  // 마지막 결과 { barcode, data, from: "barcode" | "ocr" }. 내 알레르기를 바꾸면 서버에 다시 요청
 
 // 카메라·사진·직접 입력이 모두 여기로 모인다
 async function handleBarcode(code, source) {
@@ -202,11 +202,27 @@ async function handleBarcode(code, source) {
 
   const data = await fetchProduct(code);
   if (requestId !== lastRequest) return; // 그사이 다른 바코드를 읽었으면 이 응답은 버림
-  lastResult = { barcode: code, data };
+  lastResult = { barcode: code, data, from: "barcode" };
   showResult();
 }
 
-// 마지막 결과를 지금의 내 알레르기 기준으로 판정해서 그린다
+// 내 알레르기를 바꿨을 때: 판정은 서버가 하니까 바뀐 기준으로 다시 요청한다 (화면은 옮기지 않음)
+async function refreshResult() {
+  if (!lastResult) return;
+  if (lastResult.from === "ocr") {
+    recheckOcrResult();
+    return;
+  }
+  if (lastResult.data.status !== "ok") return; // 오류 화면은 '다시 시도' 버튼으로
+  const requestId = ++lastRequest;
+  renderLoading(els.result, lastResult.barcode, "바뀐 내 알레르기로 다시 확인하는 중…");
+  const data = await fetchProduct(lastResult.barcode);
+  if (requestId !== lastRequest) return;
+  lastResult = { ...lastResult, data };
+  showResult();
+}
+
+// 마지막 결과를 그린다 (색은 서버 판정, 근거·원재료는 judge.js가 정리)
 function showResult() {
   const { barcode, data } = lastResult;
   if (data.status === "error") {
@@ -349,11 +365,11 @@ pickerEls.editLinks.forEach((btn) => btn.addEventListener("click", () => showVie
 pickerEls.saveBtn.addEventListener("click", () => {
   const checked = pickerEls.options.querySelectorAll("input:checked");
   myAllergens = [...checked].map((input) => input.value);
-  saveMyAllergens(myAllergens);
+  saveMyAllergens(myAllergens); // 브라우저에 저장. 서버에는 다음 요청 직전에 맞춘다
   showMyAllergens();
-  if (lastResult) showResult(); // 결과가 있으면 바뀐 기준으로 다시 판정
   renderOcrChips();             // 원재료 촬영 화면의 노랑 강조도 다시
   showView(returnTo.allergens ?? "scan");
+  refreshResult();              // 결과가 있으면 바뀐 기준으로 서버에 다시 요청
 });
 
 renderAllergenOptions();

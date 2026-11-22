@@ -1,6 +1,8 @@
 // 원재료 촬영 화면 (OCR)
 // 사진 찍기/고르기 → 줄여서 보내기 → "읽는 중…" → 인식된 원재료 칩(내 알레르기 성분은 노랑) → 알레르기 성분 확인
-// 틀린 글자는 '수정'에서 고친다. 화면 전환(showView)과 결과 그리기(showResult)는 app.js에 있다
+// 칩의 노랑 강조는 브라우저에서 간단히 하고, 진짜 판정은 '알레르기 성분 확인'을 누를 때 서버(/api/confirm)가 한다.
+// (서버는 그때 글자를 그 바코드의 원재료로 저장하니까, 사용자가 확인하기 전에는 부르지 않는다)
+// 화면 전환(showView)과 결과 그리기(showResult)는 app.js에 있다
 
 const ocrEls = {
   preview: document.getElementById("ocr-preview"),
@@ -24,7 +26,6 @@ const ocrEls = {
 
 let ocrContext = { barcode: null, productName: null }; // 결과 화면에서 넘어오면 바코드·제품명
 let ocrText = "";         // 지금 확정된 원재료 글자
-let ocrAnalysis = null;   // ocrText를 분석한 결과 (서버 /api/analyze 응답)
 let previewUrl = null;
 
 // 원재료 촬영 화면 열기
@@ -41,7 +42,6 @@ function resetOcr() {
   ocrEls.preview.hidden = true;
   ocrEls.preview.removeAttribute("src");
   ocrText = "";
-  ocrAnalysis = null;
   ocrEls.text.value = "";
   ocrEls.sheet.hidden = true;
   ocrEls.capture.hidden = false;
@@ -55,7 +55,7 @@ function setOcrStatus(message, type) {
   ocrEls.status.classList.toggle("error", type === "error");
 }
 
-// 읽는 동안에는 다른 버튼을 막고 사진 위에 "읽는 중…"을 띄운다
+// 기다리는 동안에는 다른 버튼을 막는다. showOverlay면 사진 위에 "읽는 중…"
 function setOcrBusy(busy, showOverlay = busy) {
   ocrEls.cameraInput.disabled = busy;
   ocrEls.fileInput.disabled = busy;
@@ -66,7 +66,7 @@ function setOcrBusy(busy, showOverlay = busy) {
 
 // 시트 열기. editing: true면 글자 수정 칸을, false면 칩을 보여준다
 function openSheet(editing) {
-  ocrEls.capture.hidden = true; // 그림처럼 시트가 열리면 촬영 버튼은 숨기고 '다시 찍기'로
+  ocrEls.capture.hidden = true; // 시트가 열리면 촬영 버튼은 숨기고 '다시 찍기'로
   ocrEls.sheet.hidden = false;
   views.ocr.classList.add("has-sheet"); // 사진 칸을 줄여서 버튼까지 한 화면에 보이게
   setEditing(editing);
@@ -83,7 +83,7 @@ function setEditing(editing) {
   }
 }
 
-// 사진을 골랐을 때: 글자 읽기 → 바로 분석까지 해서 칩에 강조 표시
+// 사진을 골랐을 때: 글자 읽기 → 칩으로 보여주기
 async function onPhotoSelected(file) {
   if (!file) return;
   if (!file.type.startsWith("image/")) {
@@ -101,47 +101,42 @@ async function onPhotoSelected(file) {
 
   const small = await shrinkImage(file);
   const res = await recognizeIngredients(small);
+  setOcrBusy(false);
 
   if (res.status === "ok" && res.text.trim()) {
-    await applyText(res.text.trim()); // 분석까지 끝난 뒤 칩을 보여준다
-    setOcrBusy(false);
+    applyText(res.text.trim());
     openSheet(false);
   } else {
     // 실패해도 직접 입력해서 끝까지 확인할 수 있게 수정 칸을 연다
-    setOcrBusy(false);
     const message = res.status === "ok" ? "글자를 찾지 못했어요." : res.error.message;
-    ocrText = "";
-    ocrAnalysis = null;
-    renderOcrChips();
+    applyText("");
     openSheet(true);
     setOcrStatus(`확인 필요: ${message}`, "error");
   }
 }
 
-// 글자를 확정하고 분석한다 (칩 강조와 결과 화면에 같은 분석 결과를 쓴다)
-async function applyText(text) {
+// 글자를 확정하고 칩을 다시 그린다
+function applyText(text) {
   ocrText = text;
-  ocrAnalysis = text ? await analyzeIngredients(text, ocrContext.barcode) : null;
   renderOcrChips();
 }
 
-// 인식된 원재료를 칩으로. 내 알레르기(없으면 22종)에 걸린 원재료는 노랑으로 강조
+// 인식된 원재료를 칩으로. 내 알레르기(없으면 22종)에 걸릴 것 같은 원재료는 노랑으로 강조
+// 브라우저의 간단한 단어 목록으로 미리 보여주는 것이고, 판정은 서버가 한다
 function renderOcrChips() {
-  const data = ocrAnalysis;
-  if (!data || data.status !== "ok") {
-    ocrEls.chips.innerHTML = `<span class="muted">${ocrText ? "분석하지 못했어요. 다시 시도해 주세요." : "아직 원재료가 없어요."}</span>`;
+  if (!ocrText) {
+    ocrEls.chips.innerHTML = `<span class="muted">아직 원재료가 없어요.</span>`;
     ocrEls.notes.textContent = "";
     return;
   }
-  const verdict = judge(data, myAllergens);
-  const hits = new Set([...verdict.confirmed, ...verdict.possible].flatMap((a) => a.matched));
-  const list = data.ingredients?.list ?? [];
+  const { list, notes } = parseLabelText(ocrText);
+  const targets = myAllergens.length > 0 ? myAllergens : ALLERGENS.map((a) => a.id);
+  const isHit = (item) => findAllergenIds(item).some((id) => targets.includes(id));
   ocrEls.chips.innerHTML = list.length > 0
-    ? list.map((item) => `<span class="ocr-chip${hits.has(item) ? " hit" : ""}">${esc(item)}</span>`)
+    ? list.map((item) => `<span class="ocr-chip${isHit(item) ? " hit" : ""}">${esc(item)}</span>`)
         .join(`<span class="ocr-sep" aria-hidden="true">·</span>`)
     : `<span class="muted">원재료를 찾지 못했어요. '수정'에서 직접 입력해 주세요.</span>`;
-  // 원재료 목록에 안 들어간 줄(함유 표시, 같은 제조시설 문구 등)은 아래에 작게
-  const notes = ocrText.split("\n").map((l) => l.trim()).filter((l) => l && /함유|제조시설|혼입/.test(l));
+  // 원재료 목록에 안 들어간 줄(…함유, 같은 제조시설 문구)은 아래에 작게
   ocrEls.notes.textContent = notes.join(" / ");
   ocrEls.notes.hidden = !ocrEls.editor.hidden || notes.length === 0;
 }
@@ -164,8 +159,8 @@ async function shrinkImage(file, maxSide = 1600) {
   }
 }
 
-// '수정 완료': 고친 글자로 다시 분석
-async function applyEdit() {
+// '수정 완료': 고친 글자로 칩을 다시
+function applyEdit() {
   const text = ocrEls.text.value.trim();
   if (!text) {
     setOcrStatus("원재료를 입력해 주세요.", "error");
@@ -173,39 +168,56 @@ async function applyEdit() {
     return;
   }
   setOcrStatus("");
-  setOcrBusy(true, false);
-  await applyText(text);
-  setOcrBusy(false);
+  applyText(text);
   setEditing(false);
 }
 
-// '알레르기 성분 확인': 분석 결과를 결과 화면으로
+// '알레르기 성분 확인': 서버가 판정한 결과를 결과 화면으로
 async function showOcrResult() {
   if (!ocrEls.editor.hidden) {
-    // 수정 중이면 고친 글자를 먼저 반영
-    const text = ocrEls.text.value.trim();
-    if (!text) {
-      setOcrStatus("원재료를 입력해 주세요.", "error");
-      ocrEls.text.focus();
-      return;
-    }
-    if (text !== ocrText || !ocrAnalysis) {
-      setOcrBusy(true, false);
-      await applyText(text);
-      setOcrBusy(false);
-    }
+    applyText(ocrEls.text.value.trim()); // 수정 중이면 고친 글자를 먼저 반영
   }
-  if (!ocrAnalysis) return;
-
-  const data = structuredClone(ocrAnalysis); // 결과 화면용 복사본
-  if (data.status === "ok" && !data.product) {
-    data.product = { name: ocrContext.productName ?? "촬영한 원재료" };
+  if (!ocrText) {
+    setOcrStatus("원재료를 입력해 주세요.", "error");
+    if (!ocrEls.editor.hidden) ocrEls.text.focus();
+    return;
+  }
+  setOcrStatus("알레르기 성분을 확인하는 중…");
+  setOcrBusy(true, false);
+  const requestId = ++lastRequest; // 진행 중이던 다른 조회가 있으면 그 응답은 버리게
+  const data = await analyzeIngredients(ocrText, ocrContext.barcode, ocrContext.productName);
+  setOcrBusy(false);
+  if (requestId !== lastRequest) return;
+  if (data.status !== "ok") {
+    setOcrStatus(data.error.message, "error"); // 촬영 화면에 남아서 다시 시도할 수 있게
+    return;
   }
   setOcrStatus("");
-  lastRequest++; // 진행 중이던 바코드 조회가 있으면 그 응답은 버리게
-  lastResult = { barcode: ocrContext.barcode, data, from: "ocr" };
+  lastResult = {
+    barcode: ocrContext.barcode, data: withName(data, ocrContext.productName), from: "ocr",
+    text: ocrText, productName: ocrContext.productName,
+  };
   showResult();
   showView("result");
+}
+
+// 내 알레르기를 바꿨을 때: 마지막 원재료 결과를 새 기준으로 다시 판정 (화면은 옮기지 않음)
+async function recheckOcrResult() {
+  const { barcode, text, productName } = lastResult;
+  const requestId = ++lastRequest;
+  renderLoading(els.result, barcode, "바뀐 내 알레르기로 다시 확인하는 중…");
+  const data = await analyzeIngredients(text, barcode, productName);
+  if (requestId !== lastRequest) return;
+  lastResult = { ...lastResult, data: withName(data, productName) };
+  showResult();
+}
+
+// 제품명이 없으면 결과 화면 제목을 '촬영한 원재료'로
+function withName(data, productName) {
+  if (data.status === "ok" && !data.product?.name) {
+    data.product = { ...data.product, name: productName ?? "촬영한 원재료" };
+  }
+  return data;
 }
 
 // ---------- 이벤트 연결 ----------

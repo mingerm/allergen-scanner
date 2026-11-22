@@ -1,7 +1,0 @@
-{
-  "status": "error",
-  "error": {
-    "code": "UPSTREAM_ERROR",
-    "message": "식품안전나라 응답이 늦어요. 잠시 후 다시 시도해주세요."
-  }
-}

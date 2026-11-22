@@ -1,7 +1,0 @@
-{
-  "status": "error",
-  "error": {
-    "code": "INVALID_BARCODE",
-    "message": "바코드 형식이 올바르지 않아요. 다시 스캔해주세요."
-  }
-}
