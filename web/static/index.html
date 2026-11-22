@@ -2,14 +2,146 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>식품 성분 스캐닝 파이프라인</title>
-  <link rel="stylesheet" href="/static/styles.css">
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=3">
+  <!-- ?v=3: 파일을 바꾸면 숫자를 올려서 브라우저가 예전 파일을 쓰지 않게 한다 -->
+  <!-- html5-qrcode 2.3.8 (Apache-2.0). CDN 없이도 돌아가게 static/vendor에 넣어둠 -->
+  <script src="/static/vendor/html5-qrcode.min.js?v=3" defer></script>
+  <script src="/static/js/allergens.js?v=3" defer></script>
+  <script src="/static/js/api.js?v=3" defer></script>
+  <script src="/static/js/judge.js?v=3" defer></script>
+  <script src="/static/js/result.js?v=3" defer></script>
+  <script src="/static/js/ocr.js?v=3" defer></script>
+  <script src="/static/app.js?v=3" defer></script>
 </head>
 <body>
-  <main>
-    <h1>식품 성분 스캐닝 파이프라인</h1>
-  </main>
+  <div class="app">
+
+    <!-- 위쪽 제목 줄 -->
+    <header class="appbar">
+      <button type="button" id="back-btn" class="icon-btn" aria-label="뒤로" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h1 id="appbar-title">제품 스캔</h1>
+    </header>
+
+    <main>
+      <!-- 화면 1: 제품 스캔 -->
+      <section id="view-scan" class="view">
+        <div class="allergy-strip">
+          <span class="strip-label">내 알레르기</span>
+          <div id="my-allergens-summary" class="pills my-allergen-pills"></div>
+          <button type="button" id="edit-allergens-btn" class="link-btn edit-allergens-link">변경</button>
+        </div>
+
+        <div class="scanner">
+          <div id="reader" class="reader" hidden></div>
+          <div class="scanner-idle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
+            <p>카메라를 켜고 바코드를 비춰 주세요</p>
+            <button type="button" id="start-btn" class="btn">카메라 켜기</button>
+          </div>
+          <p class="scan-hint">바코드를 화면 안에 맞춰 주세요</p>
+        </div>
+        <button type="button" id="stop-btn" class="btn btn-ghost" hidden>카메라 끄기</button>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+
+        <div class="card">
+          <h2>카메라가 안 되면</h2>
+          <label class="btn btn-outline file-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg>
+            바코드 사진으로 스캔
+            <input type="file" id="file-input" accept="image/*">
+          </label>
+          <form id="manual-form" class="row">
+            <input type="text" id="manual-input" inputmode="numeric" autocomplete="off"
+                   placeholder="바코드 숫자 직접 입력" aria-label="바코드 숫자">
+            <button type="submit" class="btn">확인</button>
+          </form>
+        </div>
+        <button type="button" id="ocr-entry-btn" class="btn btn-ghost">바코드가 없나요? 원재료 촬영하기</button>
+      </section>
+
+      <!-- 화면 2: 확인 결과 (result.js가 내용을 채움) -->
+      <section id="result" class="view" hidden aria-live="polite"></section>
+
+      <!-- 화면 3: 내 알레르기 -->
+      <section id="view-allergens" class="view" hidden>
+        <p class="lead">알레르기가 있는 성분을 골라 주세요</p>
+        <p class="muted">고른 성분을 기준으로 판정해요. 아무것도 고르지 않으면 22종 전체를 기준으로 해요.</p>
+        <div id="allergen-options" class="chips"></div>
+        <button type="button" id="save-allergens-btn" class="btn btn-block">저장</button>
+      </section>
+
+      <!-- 화면 4: 원재료 촬영 (OCR) -->
+      <section id="view-ocr" class="view" hidden>
+        <div class="allergy-strip">
+          <span class="strip-label">내 알레르기</span>
+          <div class="pills my-allergen-pills"></div>
+          <button type="button" class="link-btn edit-allergens-link">변경</button>
+        </div>
+
+        <div class="photo-stage">
+          <img id="ocr-preview" alt="촬영한 원재료 사진" hidden>
+          <div class="photo-idle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg>
+            <p>원재료명 부분을 네모 안에 맞춰 찍어 주세요</p>
+          </div>
+          <span class="frame-corners" aria-hidden="true"></span>
+          <div id="ocr-reading" class="photo-reading" hidden>
+            <span class="spinner"></span>
+            원재료를 읽는 중…
+          </div>
+        </div>
+
+        <div id="ocr-capture">
+          <div class="row">
+            <label class="btn file-btn">
+              사진 찍기
+              <input type="file" id="ocr-camera-input" accept="image/*" capture="environment">
+            </label>
+            <label class="btn btn-outline file-btn">
+              사진 고르기
+              <input type="file" id="ocr-file-input" accept="image/*">
+            </label>
+          </div>
+          <button type="button" id="ocr-manual-btn" class="btn btn-ghost">사진 없이 직접 입력하기</button>
+        </div>
+        <p id="ocr-status" class="status" role="status" aria-live="polite"></p>
+
+        <!-- 아래에서 올라오는 결과 시트 -->
+        <div id="ocr-sheet" class="sheet" hidden>
+          <div class="sheet-head">
+            <h2>인식된 원재료</h2>
+            <button type="button" id="ocr-edit-btn" class="link-btn">수정</button>
+          </div>
+          <p id="ocr-chips" class="ocr-chips"></p>
+          <p id="ocr-notes" class="muted small"></p>
+
+          <div id="ocr-editor" hidden>
+            <textarea id="ocr-text" rows="5" placeholder="예: 밀가루, 설탕, 우유, 대두유"></textarea>
+            <button type="button" id="ocr-apply-btn" class="btn btn-outline btn-block">수정 완료</button>
+          </div>
+
+          <p class="muted small">인식한 내용을 확인해 주세요.</p>
+          <button type="button" id="ocr-analyze-btn" class="btn btn-block">알레르기 성분 확인</button>
+          <button type="button" id="ocr-retake-btn" class="btn btn-ghost">다시 찍기</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 아래쪽 탭 -->
+    <nav class="tabbar">
+      <button type="button" class="tab active" data-tab="scan">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
+        스캔
+      </button>
+      <button type="button" class="tab" data-tab="allergens">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>
+        내 알레르기
+      </button>
+    </nav>
+  </div>
 </body>
 </html>
