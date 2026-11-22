@@ -46,7 +46,9 @@ httpx -> httpx2 쓰라는 경고는 무시해도 무방
     ├── README.md
     ├── pyproject.toml
     ├── requirements-model.txt
-    └── ocr_service/        # OCR 모델 연결 EP.
+    ├── ocr_model/          # 모델 로딩·추론
+    ├── ocr_service/        # OCR 모델 연결 EP.
+    └── experiments/        # 실험 보고서와 노트북
 ```
 
 `web/app`에는 역할별로 파일만 만듦. 실제로 동작하는 부분은 첫 화면과 `/health`,

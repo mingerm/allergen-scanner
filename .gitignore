@@ -3,9 +3,11 @@
 !.env.example
 .DS_Store
 **/.venv/
+ocr/.venv-smoke/
 **/__pycache__/
 **/.pytest_cache/
 **/.ruff_cache/
+**/.ipynb_checkpoints/
 *.py[cod]
 *.egg-info/
 build/
@@ -16,4 +18,7 @@ web/data/
 ocr/output/
 ocr/models/
 ocr/samples/local/
+ocr/third_party/PaddleOCR/
+ocr/data/
+# OCR 실험 파트의 추적 범위는 ocr/.gitignore에서 정한다.
 

@@ -2,3 +2,10 @@
 # PaddlePaddle은 CPU와 GPU 중 실험할 환경에 맞춰 따로 설치할 예정 
 paddleocr[doc-parser]==3.7.0
 
+# sentencepiece 0.2.3의 생성 코드에 필요한 Protobuf 런타임.
+protobuf>=7.36.1,<8
+
+# OCR API 서버(ocr_service). 웹과 같은 범위로 맞춘다. multipart 업로드에 python-multipart가 필요하다.
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+python-multipart>=0.0.20,<1

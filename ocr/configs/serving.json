@@ -1,0 +1,20 @@
+{
+  "device": "cpu",
+  "env": {
+    "FLAGS_allocator_strategy": "naive_best_fit"
+  },
+  "pipeline": {
+    "pipeline_version": "v1.6",
+    "format_block_content": false,
+    "use_doc_orientation_classify": false,
+    "use_doc_unwarping": false,
+    "use_layout_detection": true,
+    "use_ocr_for_image_block": true
+  },
+  "predict": {
+    "use_queues": false,
+    "max_new_tokens": 2048,
+    "min_pixels": 112896,
+    "max_pixels": 1003520
+  }
+}
