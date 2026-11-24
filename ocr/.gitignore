@@ -6,3 +6,7 @@
 !/experiments/reports/
 # 단일 이미지 진단 노트북은 로컬에만 둔다.
 /experiments/notebooks/ingredient_readability_settings_diagnostic.ipynb
+
+# 학습한 체크포인트와 개인 설정은 로컬에만 둔다.
+/checkpoints/
+/configs/finetuned.yaml

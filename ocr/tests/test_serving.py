@@ -8,8 +8,10 @@ from fastapi.testclient import TestClient
 import numpy as np
 from PIL import Image
 import pytest
+import yaml
 
-from ocr_model.predictor import DEFAULT_CONFIG_PATH, OCRPredictor, OCRSettings, extract_text, load_settings
+from ocr_model.predictor import (DEFAULT_CONFIG_PATH, OCRPredictor, OCRSettings, check_device, extract_text,
+                                 load_settings)
 from ocr_model.preprocessing import InvalidImageError, decode_image
 from ocr_service.main import create_app
 
@@ -74,7 +76,77 @@ def test_default_config_is_p0_baseline():
                                      use_layout_detection=True, use_ocr_for_image_block=True)
     assert settings.predict == dict(use_queues=False, max_new_tokens=2048, min_pixels=112896, max_pixels=1003520)
     assert settings.env == {"FLAGS_allocator_strategy": "naive_best_fit"}
+    assert settings.models == {"vl_rec_model_dir": None, "layout_detection_model_dir": None}
+    assert "vl_rec_model_dir" not in settings.pipeline_kwargs()  # null이면 공식 모델
     assert load_settings(device="gpu:0").device == "gpu:0"
+
+
+def test_gpu_config_inherits_baseline():
+    gpu = load_settings(DEFAULT_CONFIG_PATH.with_name("serving-gpu.yaml"))
+    base = load_settings()
+    assert gpu.device == "gpu:0"
+    assert (gpu.pipeline, gpu.predict, gpu.env, gpu.models) == (base.pipeline, base.predict, base.env, base.models)
+
+
+def make_checkpoint(path):
+    path.mkdir(parents=True)
+    (path / "inference.yml").write_text("Global:\n  model_name: PaddleOCR-VL-1.6-0.9B\n")
+    return path
+
+
+def write_yaml(path, data):
+    path.write_text(yaml.safe_dump(data, allow_unicode=True))
+    return path
+
+
+def test_child_config_overrides_base_and_resolves_checkpoint_relative_to_file(tmp_path):
+    ckpt = make_checkpoint(tmp_path / "checkpoints" / "run1")
+    configs = tmp_path / "configs"
+    configs.mkdir()
+    write_yaml(configs / "base.yaml", {"device": "cpu", "env": {"A": 1},
+                                       "pipeline": {"pipeline_version": "v1.6", "use_layout_detection": True},
+                                       "predict": {"max_new_tokens": 2048, "min_pixels": 1}})
+    child = write_yaml(configs / "child.yaml", {"base": "base.yaml", "device": "gpu:1",
+                                                "models": {"vl_rec_model_dir": "../checkpoints/run1"},
+                                                "predict": {"max_new_tokens": 512}})
+    settings = load_settings(child)
+    assert settings.device == "gpu:1" and settings.env == {"A": "1"}
+    assert settings.predict == {"max_new_tokens": 512, "min_pixels": 1}
+    assert settings.models == {"vl_rec_model_dir": str(ckpt.resolve())}
+    assert settings.pipeline_kwargs() == dict(device="gpu:1", vl_rec_model_dir=str(ckpt.resolve()),
+                                              pipeline_version="v1.6", use_layout_detection=True)
+
+
+def test_checkpoint_argument_overrides_config(tmp_path, monkeypatch):
+    ckpt = make_checkpoint(tmp_path / "run2")
+    monkeypatch.chdir(tmp_path)
+    assert load_settings(checkpoint="run2").models["vl_rec_model_dir"] == str(ckpt.resolve())
+
+
+def test_checkpoint_must_exist_and_have_inference_yml(tmp_path):
+    with pytest.raises(ValueError, match="디렉터리가 없습니다"):
+        load_settings(checkpoint=tmp_path / "missing")
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(ValueError, match="inference.yml"):
+        load_settings(checkpoint=tmp_path / "empty")
+
+
+@pytest.mark.parametrize("data, message", [
+    ({"models": {"vl_rec_ckpt": "x"}}, "models 키"),
+    ({"pipeline": {"vl_rec_model_dir": "x"}}, "models에 지정"),
+    ({"base": "self.yaml"}, "순환"),
+    ({"predict": [1]}, "매핑"),
+])
+def test_config_rejects_misconfiguration(tmp_path, data, message):
+    path = write_yaml(tmp_path / "self.yaml", data)
+    with pytest.raises(ValueError, match=message):
+        load_settings(path)
+
+
+def test_json_config_still_loads(tmp_path):
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps({"device": "cpu", "pipeline": {"pipeline_version": "v1.6"}}))
+    assert load_settings(path).pipeline == {"pipeline_version": "v1.6"}
 
 
 def test_config_rejects_unknown_keys_and_nested_device(tmp_path):
@@ -99,6 +171,7 @@ def test_predictor_passes_settings_and_joins_blocks(monkeypatch):
     predictor.load()  # 두 번 불러도 한 번만 로딩
     pipeline = holder["pipeline"]
     assert pipeline.kwargs == dict(device="cpu", **load_settings().pipeline)
+    assert pipeline.kwargs == load_settings().pipeline_kwargs()
     import os
     assert os.environ["FLAGS_allocator_strategy"] == "naive_best_fit"
     result = predictor.predict("image.png")
@@ -223,6 +296,49 @@ def test_bad_config_stops_startup(monkeypatch, tmp_path):
     with pytest.raises(ValueError):
         with TestClient(create_app()):
             pass
+
+
+class FakePaddle:
+    __version__ = "3.2.1"
+
+    def __init__(self, cuda=True, count=1):
+        cuda_mod = type("cuda", (), {"device_count": staticmethod(lambda: count),
+                                     "get_device_name": staticmethod(lambda i: "Fake GPU")})
+        self.device = type("device", (), {"is_compiled_with_cuda": staticmethod(lambda: cuda), "cuda": cuda_mod})
+        self.version = type("version", (), {"cuda": staticmethod(lambda: "12.6")})
+
+
+def test_check_device(monkeypatch):
+    assert check_device("cpu") == "cpu"
+    with pytest.raises(RuntimeError, match="지원하지 않는"):
+        check_device("tpu")
+    import sys
+    monkeypatch.setitem(sys.modules, "paddle", FakePaddle(cuda=False))
+    with pytest.raises(RuntimeError, match="CPU 빌드"):
+        check_device("gpu:0")
+    monkeypatch.setitem(sys.modules, "paddle", FakePaddle(count=1))
+    assert check_device("gpu") == "gpu:0 (Fake GPU, CUDA 12.6)"
+    with pytest.raises(RuntimeError, match="찾을 수 없습니다"):
+        check_device("gpu:1")
+
+
+def test_unavailable_gpu_returns_503(monkeypatch):
+    import sys
+    monkeypatch.setitem(sys.modules, "paddle", FakePaddle(cuda=False))
+    predictor = OCRPredictor(load_settings(device="gpu:0"))  # 실제 factory: 장치 점검에서 실패
+    with client_for(predictor) as client:
+        assert client.get("/health").status_code == 503
+    assert not predictor.loaded
+
+
+def test_serve_check_mode(tmp_path, monkeypatch, capsys):
+    import runpy
+    serve = runpy.run_path(str(DEFAULT_CONFIG_PATH.parents[1] / "scripts" / "serve.py"))
+    assert serve["main"](["--check"]) == 0
+    assert serve["main"](["--check", "--checkpoint", str(tmp_path / "missing")]) == 1
+    import sys
+    monkeypatch.setitem(sys.modules, "paddle", FakePaddle(cuda=False))
+    assert serve["main"](["--check", "--device", "gpu:0"]) == 1
 
 
 def test_default_config_path_exists():

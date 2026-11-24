@@ -6,7 +6,8 @@ POST /recognize에서 file 필드의 이미지를 받아 {"text": "인식된 원
 - 422: 파일이 없거나, 이미지가 아니거나, 크기 제한을 넘음
 - 503: 모델을 로딩하지 못했거나 추론에 실패함
 
-실행(ocr/ 에서): uvicorn ocr_service.main:app --host 0.0.0.0 --port 8001
+실행(ocr/ 에서): python scripts/serve.py [--config configs/serving-gpu.yaml]
+또는 uvicorn ocr_service.main:app --host 0.0.0.0 --port 8001 (설정은 OCR_CONFIG·OCR_DEVICE·OCR_CHECKPOINT)
 """
 from __future__ import annotations
 
@@ -28,7 +29,8 @@ DEFAULT_MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 
 def _predictor_from_env() -> OCRPredictor:
-    return OCRPredictor(load_settings(os.environ.get("OCR_CONFIG"), os.environ.get("OCR_DEVICE")))
+    return OCRPredictor(load_settings(os.environ.get("OCR_CONFIG"), os.environ.get("OCR_DEVICE"),
+                                      os.environ.get("OCR_CHECKPOINT")))
 
 
 def create_app(predictor: OCRPredictor | None = None, max_upload_bytes: int | None = None) -> FastAPI:
@@ -41,7 +43,9 @@ def create_app(predictor: OCRPredictor | None = None, max_upload_bytes: int | No
         app.state.predictor = predictor or _predictor_from_env()
         try:
             await run_in_threadpool(app.state.predictor.load)
-            logger.info("OCR 모델 로딩 완료 (device=%s)", app.state.predictor.settings.device)
+            settings = app.state.predictor.settings
+            logger.info("OCR 모델 로딩 완료 (device=%s, models=%s)", settings.device,
+                        {k: v for k, v in settings.models.items() if v is not None} or "공식 모델")
         except Exception:
             # 모델을 못 불러와도 서버는 띄우고 503으로 응답한다.
             logger.exception("OCR 모델 로딩 실패")

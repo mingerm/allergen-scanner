@@ -22,8 +22,12 @@ ocr/
 │   └── training/            # 향후 파인튜닝 및 모델 내보내기
 │       └── __init__.py
 ├── configs/                 # 모델 경로·추론·학습 설정
-│   └── serving.json         # API 서버의 추론 설정 (실험 기준선 P0)
+│   ├── serving.yaml         # API 서버의 추론 설정 (실험 기준선 P0, CPU)
+│   ├── serving-gpu.yaml     # 로컬 NVIDIA GPU 서빙 (serving.yaml 상속)
+│   └── finetuned.example.yaml # 학습한 체크포인트 서빙 예시
+├── checkpoints/             # 학습한 체크포인트 (Git 제외)
 ├── scripts/                 # 추론 실행 진입점
+│   ├── serve.py             # 설정·장치 점검 후 API 서버 실행
 │   ├── smoke_test.py        # 이미지 한 장으로 모델 로딩·추론 확인
 │   └── infer_haccp.py       # HACCP API 이미지 순차 추론
 ├── tests/                   # 추론·API 검증
@@ -56,7 +60,7 @@ ocr/
 가상환경과 `third_party/PaddleOCR/`의 설치 경로는 그대로 사용한다.
 
 실험 결과는 [보고서 목록](experiments/README.md#보고서와-노트북)에서 확인한다.
-현재 서빙 설정(P0)의 근거는 [71장 타일 분할 비교](experiments/reports/tiling-full-comparison-20261121.md)다.
+현재 서빙 설정(P0)의 근거는 [71장 타일 분할 비교](experiments/reports/tiling-full-comparison-2026-11-21.md)다.
 
 ## 최소 스모크 테스트
 
@@ -208,8 +212,13 @@ OCR 추론에는 강제 시간 제한이 없다. 재실행 시 새 결과 폴더
 cd ocr
 source .venv-smoke/bin/activate
 python -m pip install -r requirements-model.txt
-uvicorn ocr_service.main:app --host 0.0.0.0 --port 8001
+python scripts/serve.py                      # configs/serving.yaml (CPU)
 ```
+
+`scripts/serve.py`는 설정 파일을 읽고 장치를 점검한 뒤 Uvicorn으로 서버를 띄운다.
+`--check`를 붙이면 모델을 올리지 않고 설정·장치만 점검하고 끝난다.
+`uvicorn ocr_service.main:app --host 0.0.0.0 --port 8001`로 직접 띄워도 되며,
+이때는 아래 환경변수로 설정을 고른다.
 
 서버 시작 때 모델을 한 번 로딩하고(첫 실행은 다운로드 포함) 요청마다 재사용한다.
 로딩이 끝나기 전에는 연결을 받지 않는다. 로딩에 실패해도 서버는 떠 있고 503을 돌려준다.
@@ -223,19 +232,88 @@ curl -X POST http://localhost:8001/recognize -F "file=@label.jpg"
 Docker Desktop에서 호스트에 띄운 OCR 서버를 연결할 때는 루트 `.env`에
 `OCR_BASE_URL=http://host.docker.internal:8001`을 넣으면 된다. 아직 웹의 호출 코드는 없다.
 
-추론 설정은 [`configs/serving.json`](configs/serving.json)이다. 실험 기준선(P0, `B_image_ocr`)과 같다.
+추론 설정은 [`configs/serving.yaml`](configs/serving.yaml)이다. 실험 기준선(P0, `B_image_ocr`)과 같다.
 레이아웃 검출과 이미지 블록 OCR은 켜고, 문서 펼침·방향 보정은 끈다.
 `use_queues=false`, 블록당 `max_new_tokens=2048`, `min_pixels=112896`, `max_pixels=1003520`이며,
 `FLAGS_allocator_strategy=naive_best_fit`을 이미 지정한 값이 없을 때만 적용한다.
 업로드 이미지는 EXIF 회전을 적용해 디코딩하고, 크기 조정은 모델에 맡긴다.
 
-| 환경변수 | 기본값 | 내용 |
-|---|---|---|
-| `OCR_DEVICE` | 설정 파일의 `cpu` | GPU는 `gpu:0` |
-| `OCR_CONFIG` | `configs/serving.json` | 다른 추론 설정 파일 |
-| `OCR_MAX_UPLOAD_BYTES` | `20971520` (20MB) | 업로드 크기 제한 |
+| `serve.py` 옵션 | 환경변수 | 기본값 | 내용 |
+|---|---|---|---|
+| `--config` | `OCR_CONFIG` | `configs/serving.yaml` | 추론 설정 파일 |
+| `--device` | `OCR_DEVICE` | 설정 파일의 `device` | `cpu`, `gpu:0` 등 |
+| `--checkpoint` | `OCR_CHECKPOINT` | 설정 파일의 `models.vl_rec_model_dir` | 인식 VLM 체크포인트 디렉터리 |
+| `--host`, `--port` | `OCR_HOST`, `OCR_PORT` | `0.0.0.0`, `8001` | `serve.py`에서만 사용 |
+| | `OCR_MAX_UPLOAD_BYTES` | `20971520` (20MB) | 업로드 크기 제한 |
 
-설정 파일에 알 수 없는 키가 있으면 서버 시작을 중단한다.
+옵션·환경변수가 설정 파일보다 우선한다.
+설정 파일에 알 수 없는 키가 있거나 체크포인트 디렉터리가 잘못되면 서버 시작을 중단한다.
+
+### 설정 파일
+
+```yaml
+base: serving.yaml       # 상속할 설정 (이 파일 기준 상대 경로). 적은 값만 덮어쓴다
+device: gpu:0
+env: {FLAGS_allocator_strategy: naive_best_fit}   # paddle import 전에 적용
+models:                  # 가중치 위치. null이면 공식 모델
+  vl_rec_model_dir: ../checkpoints/run-1
+  layout_detection_model_dir: null
+pipeline: {...}          # PaddleOCRVL(...) 생성 인자
+predict: {...}           # pipeline.predict(...) 인자 (max_new_tokens, min_pixels 등)
+```
+
+- `pipeline`, `predict`에는 PaddleOCRVL이 받는 인자를 그대로 적는다
+  ([인자 목록](https://www.paddleocr.ai/main/en/version3.x/pipeline_usage/PaddleOCR-VL.html)).
+  예를 들어 vLLM 서버로 추론하려면 `pipeline`에 `vl_rec_backend: vllm-server`, `vl_rec_server_url`을 넣는다.
+- `base`를 쓰면 딕셔너리는 키 단위로 합쳐지고, 나머지 값은 자식 파일 값으로 바뀐다.
+- `models`의 상대 경로는 그 값을 적은 설정 파일 기준이고, `--checkpoint`는 현재 디렉터리 기준이다.
+- JSON 설정 파일도 그대로 읽는다.
+
+### 로컬 GPU에서 실행
+
+NVIDIA GPU와 드라이버가 있는 Linux·Windows PC를 기준으로 한다. macOS는 CUDA를 지원하지 않는다.
+CPU용과 GPU용 PaddlePaddle은 한 환경에 함께 설치하지 않으므로 GPU 전용 환경을 따로 만든다.
+
+```sh
+cd ocr
+nvidia-smi                                   # 드라이버와 지원 CUDA 버전 확인
+python3.12 -m venv .venv-gpu
+source .venv-gpu/bin/activate                # Windows: .\.venv-gpu\Scripts\Activate.ps1
+# CUDA 12.6 예시. 드라이버에 맞는 주소는 PaddlePaddle 설치 안내를 따른다.
+python -m pip install paddlepaddle-gpu==3.2.1 -i https://www.paddlepaddle.org.cn/packages/stable/cu126/
+python -m pip install -r requirements-model.txt
+python -m pip check
+
+python scripts/serve.py --config configs/serving-gpu.yaml --check   # GPU 인식 확인
+python scripts/serve.py --config configs/serving-gpu.yaml
+```
+
+`--check`는 PaddlePaddle이 CUDA 빌드인지, 요청한 GPU 번호가 있는지 확인하고
+`장치: gpu:0 (<GPU 이름>, CUDA <버전>)`을 출력한다. 쓸 수 없으면 원인을 출력하고 종료 코드 1로 끝난다.
+GPU가 여러 개면 `--device gpu:1` 또는 `CUDA_VISIBLE_DEVICES`로 고른다.
+모델은 하나만 올리므로 워커는 1개이며, 추론은 요청 순서대로 하나씩 처리한다.
+
+웹을 연결할 때는 루트 `.env`의 `OCR_TIMEOUT_SECONDS`를 추론 시간보다 길게 잡는다
+(T4 GPU 기준 한 장 평균 약 60초). 기본값 15초로는 시간 초과가 난다.
+
+### 학습한 체크포인트 사용
+
+현재 파인튜닝은 인식 VLM(PaddleOCR-VL-1.6-0.9B)만 지원된다(레이아웃 모델은 공식 모델 사용).
+체크포인트 디렉터리는 공식 모델 디렉터리(`~/.paddlex/official_models/PaddleOCR-VL-1.6/`)와
+같은 구성이어야 하며, 특히 PaddleX가 모델 이름을 읽는 `inference.yml`이 있어야 한다.
+학습 결과에 없으면 공식 모델 디렉터리에서 `inference.yml`과 tokenizer·processor 파일을 복사한다.
+
+```sh
+# 한 번만 바꿔 볼 때
+python scripts/serve.py --config configs/serving-gpu.yaml --checkpoint checkpoints/run-1
+
+# 계속 쓸 설정으로 남길 때
+cp configs/finetuned.example.yaml configs/finetuned.yaml   # vl_rec_model_dir만 수정
+python scripts/serve.py --config configs/finetuned.yaml
+```
+
+`ocr/checkpoints/`와 `configs/finetuned.yaml`은 Git에서 제외한다.
+서버 시작 로그의 `모델:` 줄에서 실제로 쓰는 체크포인트 경로를 확인할 수 있다.
 
 테스트는 모델 없이 가짜 추론기로 API·전처리·설정을 확인한다. `pytest`와 `httpx`가 필요하다.
 

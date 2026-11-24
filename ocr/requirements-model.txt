@@ -9,3 +9,6 @@ protobuf>=7.36.1,<8
 fastapi>=0.115,<1
 uvicorn>=0.34,<1
 python-multipart>=0.0.20,<1
+
+# 서빙 설정 파일(configs/*.yaml). PaddleX 의존성으로도 설치되지만 직접 쓰므로 명시한다.
+pyyaml>=6,<7

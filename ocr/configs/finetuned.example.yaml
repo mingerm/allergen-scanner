@@ -1,0 +1,13 @@
+# 학습한 체크포인트로 서빙하는 설정 예시. 복사해서 경로만 바꿔 쓴다.
+#   cp configs/finetuned.example.yaml configs/finetuned.yaml
+#   python scripts/serve.py --config configs/finetuned.yaml
+# 체크포인트만 잠깐 바꿔 볼 때는 파일을 만들지 않고 --checkpoint <디렉터리>를 써도 된다.
+base: serving-gpu.yaml
+
+models:
+  # 이 파일 기준 상대 경로. ocr/checkpoints/는 Git에서 제외된다.
+  vl_rec_model_dir: ../checkpoints/paddleocr-vl-sft-example
+
+# 바꾸고 싶은 인자만 적으면 나머지는 base 값을 따른다.
+# predict:
+#   max_new_tokens: 1024
