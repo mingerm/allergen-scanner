@@ -10,3 +10,7 @@ dependencies = []
 [tool.uv]
 package = false
 
+
+# python -m pytest 없이 pytest만 실행해도 ocr_model·ocr_service를 찾게 한다.
+[tool.pytest.ini_options]
+pythonpath = ["."]

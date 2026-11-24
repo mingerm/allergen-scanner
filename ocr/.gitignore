@@ -1,0 +1,12 @@
+# 실험 파트는 보고서와 그 결과를 만든 노트북만 추적한다.
+# 데이터셋·실행 결과·보관본·생성 스크립트는 로컬에만 둔다.
+/experiments/*
+!/experiments/README.md
+!/experiments/notebooks/
+!/experiments/reports/
+# 단일 이미지 진단 노트북은 로컬에만 둔다.
+/experiments/notebooks/ingredient_readability_settings_diagnostic.ipynb
+
+# 학습한 체크포인트와 개인 설정은 로컬에만 둔다.
+/checkpoints/
+/configs/finetuned.yaml
