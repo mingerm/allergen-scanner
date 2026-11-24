@@ -76,6 +76,7 @@ def test_default_config_is_p0_baseline():
                                      use_layout_detection=True, use_ocr_for_image_block=True)
     assert settings.predict == dict(use_queues=False, max_new_tokens=2048, min_pixels=112896, max_pixels=1003520)
     assert settings.env == {"FLAGS_allocator_strategy": "naive_best_fit"}
+    assert settings.postprocess == {"ingredients_only": True, "collapse_repeats": True}
     assert settings.models == {"vl_rec_model_dir": None, "layout_detection_model_dir": None}
     assert "vl_rec_model_dir" not in settings.pipeline_kwargs()  # null이면 공식 모델
     assert load_settings(device="gpu:0").device == "gpu:0"
@@ -136,6 +137,7 @@ def test_checkpoint_must_exist_and_have_inference_yml(tmp_path):
     ({"pipeline": {"vl_rec_model_dir": "x"}}, "models에 지정"),
     ({"base": "self.yaml"}, "순환"),
     ({"predict": [1]}, "매핑"),
+    ({"postprocess": {"only_ingredients": True}}, "postprocess 키"),
 ])
 def test_config_rejects_misconfiguration(tmp_path, data, message):
     path = write_yaml(tmp_path / "self.yaml", data)
@@ -175,7 +177,8 @@ def test_predictor_passes_settings_and_joins_blocks(monkeypatch):
     import os
     assert os.environ["FLAGS_allocator_strategy"] == "naive_best_fit"
     result = predictor.predict("image.png")
-    assert result.text == "원재료명: 밀가루\n대두"
+    assert result.text == "밀가루\n대두"  # 원재료명 표시 제거
+    assert result.raw_text == "원재료명: 밀가루\n대두"
     assert pipeline.calls == [("image.png", dict(load_settings().predict))]
 
 
@@ -242,7 +245,7 @@ def test_recognize_returns_text():
         assert client.get("/health").json() == {"status": "ok"}
         response = client.post("/recognize", files={"file": ("label.png", png_bytes(), "image/png")})
     assert response.status_code == 200
-    assert response.json() == {"text": "원재료명: 밀가루\n대두"}
+    assert response.json() == {"text": "밀가루\n대두"}
     image = holder["pipeline"].calls[0][0]
     assert isinstance(image, np.ndarray) and image.shape == (20, 40, 3)
 

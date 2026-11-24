@@ -186,8 +186,16 @@ OCR 추론에는 강제 시간 제한이 없다. 재실행 시 새 결과 폴더
 성공하면 `200 application/json`으로 아래 형식을 돌려준다.
 
 ```json
-{"text": "인식된 원재료명"}
+{"text": "밀가루(밀:미국산), 설탕, 대두유\n대두, 밀 함유"}
 ```
+
+`text`는 모델이 읽은 블록을 [`ocr_model/postprocess.py`](ocr_model/postprocess.py)로 정리한 글자다.
+
+- 표(HTML)는 행마다 `항목: 값` 한 줄로 바꾸고, 모델이 같은 말을 반복한 꼬리는 한 번으로 줄인다.
+- `원재료명`(또는 `원재료명 및 함량`) 표시가 있으면 그 뒤부터 다음 표시 항목(내용량, 영양정보, 보관방법 등) 전까지만 남긴다.
+  다른 곳에 있는 알레르기 안내(`… 함유`, `같은 제조시설 …`) 줄은 뒤에 붙인다.
+- 표시를 찾지 못하면 정리한 사진 전체의 글자를 돌려준다. 원재료 외의 글자가 섞일 수 있으므로 사용자 확인이 필요하다.
+- 설정 파일의 `postprocess`(`ingredients_only`, `collapse_repeats`)로 끌 수 있다. 원본 글자는 서버 로그의 글자 수로만 남긴다.
 
 | 상태 | 언제 | 응답 |
 |---|---|---|
@@ -195,12 +203,12 @@ OCR 추론에는 강제 시간 제한이 없다. 재실행 시 새 결과 폴더
 | 422 | `file` 필드 없음, 이미지가 아님, 업로드 20MB 초과, 6400만 픽셀 초과 | `{"detail": "..."}` |
 | 503 | 모델 로딩 실패 또는 추론 실패 | `{"detail": "..."}` |
 
-웹에서는 이 글자를 사용자가 확인하고 수정한 다음 성분 비교에 넘기면 좋겠다.
-연결이 안 되거나 읽어온 글자가 없으면 '확인 필요'로 보여주면 될 듯하다.
+웹(`web/app/ocr_client.py`)은 이 글자를 사용자가 확인·수정하게 한 다음 성분 비교에 넘긴다.
+OCR의 422는 웹 `/api/ocr`도 422(사진 문제)로 돌려주고, 연결 실패·시간 초과·503·빈 글자는 `check_needed`(확인 필요)로 돌려준다.
 `GET /health`는 모델이 준비되면 `200 {"status": "ok"}`, 아니면 `503 {"status": "unavailable"}`이다.
 
 이건 우리 쪽에서 쓰는 형식이라 PaddleOCR의 기본 API와는 다르다.
-`ocr_service/main.py`가 모델 결과의 블록 전사를 위에서 아래 순서로 줄바꿈으로 이어 이 형식으로 바꾼다.
+`ocr_service/main.py`가 모델 결과의 블록을 위에서 아래 순서로 정리해 이 형식으로 바꾼다.
 
 ### API 서버 실행
 
@@ -229,8 +237,16 @@ curl http://localhost:8001/health
 curl -X POST http://localhost:8001/recognize -F "file=@label.jpg"
 ```
 
-Docker Desktop에서 호스트에 띄운 OCR 서버를 연결할 때는 루트 `.env`에
-`OCR_BASE_URL=http://host.docker.internal:8001`을 넣으면 된다. 아직 웹의 호출 코드는 없다.
+Compose의 웹 컨테이너에서 호스트에 띄운 OCR 서버를 부를 때는 루트 `.env`에 아래를 넣는다.
+`compose.yaml`에 `extra_hosts`가 있어 Linux Docker Engine에서도 `host.docker.internal`이 호스트를 가리킨다.
+
+```
+OCR_BASE_URL=http://host.docker.internal:8001
+OCR_TIMEOUT_SECONDS=300
+```
+
+웹의 OCR 시간 제한(`OCR_TIMEOUT_SECONDS`, 기본 300초)은 추론 시간보다 길어야 하고,
+프론트의 `OCR_TIMEOUT_MS`(330초)는 그보다 길어야 서버가 먼저 '확인 필요'를 돌려준다.
 
 추론 설정은 [`configs/serving.yaml`](configs/serving.yaml)이다. 실험 기준선(P0, `B_image_ocr`)과 같다.
 레이아웃 검출과 이미지 블록 OCR은 켜고, 문서 펼침·방향 보정은 끈다.
