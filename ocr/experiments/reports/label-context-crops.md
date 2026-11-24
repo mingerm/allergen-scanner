@@ -43,7 +43,7 @@ label-context-71/
 Pillow가 설치된 Python으로 저장소 루트에서 실행한다. 기존 출력은 덮어쓰지 않으므로 재생성 시 새 경로를 지정한다.
 
 ```sh
-ocr/.venv-smoke/bin/python ocr/experiments/product/scripts/build_label_context_dataset.py \
+ocr/.venv-ocr/bin/python ocr/experiments/product/scripts/build_label_context_dataset.py \
   --output ocr/artifacts/datasets/label-context-71-v2 \
   --zip ocr/experiments/product/bundles/label-context-71-v2.zip
 ```

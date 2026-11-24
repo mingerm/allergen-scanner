@@ -33,7 +33,7 @@ GPU 멈춤 증상에 대해 `FLAGS_allocator_strategy=naive_best_fit` 적용을 
 
 | 항목 | 관찰 내용 |
 | --- | --- |
-| 로컬 | macOS, `.venv-smoke` 사용, 초기 실행은 CPU 요청 |
+| 로컬 | macOS, `.venv-ocr` 사용, 초기 실행은 CPU 요청 |
 | Colab 기본 Python | 로그에 3.13.18 및 3.13.16이 각각 등장 |
 | Colab 격리 Python | `/content/ocr-gpu-v2/bin/python`, Python 3.13 계열 |
 | Colab GPU | Tesla T4, 총 메모리 15,360 MiB |

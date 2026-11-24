@@ -3,7 +3,7 @@
 PaddleOCR-VL-1.6의 추론·평가·학습과 웹 연결용 API를 개발하는 디렉터리다.
 이미지 한 장을 처리하는 스모크 테스트와 웹 연결용 OCR API 서버(`POST /recognize`)가 준비되어 있다.
 본격적인 평가·학습 코드는 아직 구현하지 않았다.
-웹은 `web/.venv`, OCR은 `ocr/.venv`로 나눠 쓰면 될 것 같다.
+가상환경은 웹이 `web/.venv`, OCR이 `ocr/.venv-ocr`(CPU)이며 GPU는 `ocr/.venv-gpu`로 따로 만든다.
 기본 Compose에서는 OCR을 설치하거나 실행하지 않는다.
 
 ## 프로젝트 구조
@@ -71,14 +71,14 @@ ocr/
 공식 소스는 `third_party/PaddleOCR/`에 복제한다. 다른 환경에서 시작할 때는
 [복제 명령](third_party/README.md)을 먼저 실행한다.
 
-프로젝트는 Python 3.10~3.12를 사용한다. 기존 `.venv`가 다른 Python 버전이면
-그 환경을 덮어쓰지 않고 아래처럼 Python 3.12로 `.venv-smoke`를 만든다.
+프로젝트는 Python 3.10~3.12를 사용한다. 아래처럼 Python 3.12로 `.venv-ocr`를 만든다.
+가상환경 폴더 이름을 나중에 바꾸면 내부 스크립트의 경로가 깨지므로, 이름을 바꿀 때는 새로 만든다.
 다음 명령은 프로젝트 루트에서 시작하는 macOS CPU용 예시다.
 
 ```sh
 cd ocr
-python3.12 -m venv .venv-smoke
-source .venv-smoke/bin/activate
+python3.12 -m venv .venv-ocr
+source .venv-ocr/bin/activate
 python -m pip install paddlepaddle==3.2.1 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
 python -m pip install -e './third_party/PaddleOCR[doc-parser]'
 python -m pip install -r requirements-model.txt
@@ -210,7 +210,7 @@ OCR 추론에는 강제 시간 제한이 없다. 재실행 시 새 결과 폴더
 
 ```sh
 cd ocr
-source .venv-smoke/bin/activate
+source .venv-ocr/bin/activate
 python -m pip install -r requirements-model.txt
 python scripts/serve.py                      # configs/serving.yaml (CPU)
 ```
@@ -329,7 +329,7 @@ python -m pytest tests
 OCR_RUN_MODEL_TESTS=1 python -m pytest tests/test_cpu_model.py -v -s
 ```
 
-2026-11-21에 macOS Apple Silicon `.venv-smoke`(Python 3.12.2, PaddlePaddle 3.2.1 CPU)에서
+2026-11-21에 macOS Apple Silicon `.venv-ocr`(Python 3.12.2, PaddlePaddle 3.2.1 CPU)에서
 테스트 23개 통과와 실제 모델 서버의 `/health`, 공식 샘플 `textline.png`의 `/recognize` 200 응답,
 텍스트 파일의 422 응답을 확인했다. 원재료 이미지의 성능이나 GPU 서빙은 이 확인에 포함되지 않는다.
 
@@ -340,16 +340,16 @@ Apple Silicon은 [별도 안내](https://github.com/PaddlePaddle/PaddleOCR/blob/
 
 ```sh
 cd ocr
-python3.12 -m venv .venv
-source .venv/bin/activate
+python3.12 -m venv .venv-ocr
+source .venv-ocr/bin/activate
 python -m pip install paddlepaddle==3.2.1 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
 python -m pip install -r requirements-model.txt
 python -m pip check
 paddleocr doc_parser --pipeline_version v1.6 --device cpu --input label.jpg --save_path output
 ```
 
-Windows PowerShell에서는 `py -3.12 -m venv .venv`로 환경을 만들고
-`.\.venv\Scripts\Activate.ps1`로 켜면 된다. 패키지가 해당 환경을 지원하는지는 설치하면서 확인해봐야 한다.
+Windows PowerShell에서는 `py -3.12 -m venv .venv-ocr`로 환경을 만들고
+`.\.venv-ocr\Scripts\Activate.ps1`로 켜면 된다. 패키지가 해당 환경을 지원하는지는 설치하면서 확인해봐야 한다.
 첫 실행 때 모델이 내려받아질 수 있고, CPU에서는 시간이나 메모리가 얼마나 드는지도 같이 보면 좋겠다.
 
 ## Colab에서 해본다면
