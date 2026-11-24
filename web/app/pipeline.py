@@ -38,6 +38,8 @@ def scan(barcode, uid):
 def read_label(image, filename="label.jpg"):
     try:
         text = ocr_client.recognize(image, filename)
+    except ocr_client.InvalidImage:
+        raise  # 사진 자체 문제는 main에서 422로
     except ocr_client.OcrError as e:
         return {"status": "check_needed", "text": "", "message": f"확인 필요: {e}"}
     # 바로 비교하지 않고 사용자가 확인/수정하게 돌려줌

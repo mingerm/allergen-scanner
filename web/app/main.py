@@ -3,7 +3,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import pipeline, storage
+from app import config, ocr_client, pipeline, storage
 from app.config import WEB_DIR
 from app.schemas import ALLERGENS, ConfirmReq, ScanReq, UserAllergens
 
@@ -52,9 +52,16 @@ def scan(req: ScanReq):
 
 @app.post("/api/ocr")
 async def ocr(file: UploadFile):
-    image = await file.read()
-    # OCR 서버 기다리는 동안 다른 요청 안 막히게
-    return await run_in_threadpool(pipeline.read_label, image, file.filename or "label.jpg")
+    image = await file.read(config.OCR_MAX_UPLOAD_BYTES + 1)
+    if not image:
+        raise HTTPException(422, "빈 파일")
+    if len(image) > config.OCR_MAX_UPLOAD_BYTES:
+        raise HTTPException(422, "사진이 너무 큼")
+    try:
+        # OCR 서버 기다리는 동안 다른 요청 안 막히게
+        return await run_in_threadpool(pipeline.read_label, image, file.filename or "label.jpg")
+    except ocr_client.InvalidImage as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/confirm")

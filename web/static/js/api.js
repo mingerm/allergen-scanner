@@ -8,7 +8,7 @@
 
 const USE_MOCK = true;      // true: 바코드 조회를 서버 대신 아래 mock 서버로
 const USE_MOCK_OCR = true;  // true: 사진 읽기·원재료 판정을 mock 서버로
-const OCR_TIMEOUT_MS = 30000; // OCR은 오래 걸릴 수 있어서 넉넉하게
+const OCR_TIMEOUT_MS = 330000; // 서버의 OCR_TIMEOUT_SECONDS(300초)보다 조금 길게. 서버가 먼저 '확인 필요'를 돌려주게
 
 const NETWORK_MESSAGE = "서버에 연결할 수 없어요. 서버가 켜져 있는지 확인해 주세요.";
 
