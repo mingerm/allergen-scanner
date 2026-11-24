@@ -322,6 +322,13 @@ python -m pip install "pytest>=8.3,<10" "httpx>=0.28,<0.29"
 python -m pytest tests
 ```
 
+실제 모델을 CPU에 올려 `/health`, `/recognize`, `serve.py --check`까지 확인하는 테스트는
+시간이 걸려 기본으로 건너뛴다. 공식 샘플 이미지가 필요하다(`OCR_TEST_IMAGE`로 변경 가능).
+
+```sh
+OCR_RUN_MODEL_TESTS=1 python -m pytest tests/test_cpu_model.py -v -s
+```
+
 2026-11-21에 macOS Apple Silicon `.venv-smoke`(Python 3.12.2, PaddlePaddle 3.2.1 CPU)에서
 테스트 23개 통과와 실제 모델 서버의 `/health`, 공식 샘플 `textline.png`의 `/recognize` 200 응답,
 텍스트 파일의 422 응답을 확인했다. 원재료 이미지의 성능이나 GPU 서빙은 이 확인에 포함되지 않는다.
