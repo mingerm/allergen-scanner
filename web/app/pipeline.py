@@ -24,12 +24,15 @@ def scan(barcode, uid):
     try:
         product = products.find(barcode)
     except products.ApiError:
-        return {"status": "need_ocr", "product": None, "message": "제품 조회 중 오류, 원재료 사진을 찍어주세요"}
+        return {"status": "need_ocr", "reason": "api_error", "product": None,
+                "message": "제품 조회 중 오류, 원재료 사진을 찍어주세요"}
 
     if product is None:
-        return {"status": "need_ocr", "product": None, "message": "등록 안 된 바코드, 원재료 사진을 찍어주세요"}
+        return {"status": "need_ocr", "reason": "not_found", "product": None,
+                "message": "등록 안 된 바코드, 원재료 사진을 찍어주세요"}
     if not product["ingredients"]:
-        return {"status": "need_ocr", "product": product, "message": "원재료 정보가 없어요, 원재료 사진을 찍어주세요"}
+        return {"status": "need_ocr", "reason": "no_ingredients", "product": product,
+                "message": "원재료 정보가 없어요, 원재료 사진을 찍어주세요"}
 
     result = compare(product["ingredients"], storage.get_allergens(uid), from_ocr=False)
     return {"status": "result", "product": product, "result": result}

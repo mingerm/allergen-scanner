@@ -6,8 +6,8 @@
 //   PUT  /api/users/{uid}  {allergens: ["우유", …]}      → 내 알레르기 저장
 // 서버 응답은 여기서 화면용 모양(아래 viewData)으로 바꿔서 넘긴다. 다른 파일은 서버 모양을 몰라도 된다.
 
-const USE_MOCK = true;      // true: 바코드 조회를 서버 대신 아래 mock 서버로
-const USE_MOCK_OCR = true;  // true: 사진 읽기·원재료 판정을 mock 서버로
+const USE_MOCK = false;     // true: 바코드 조회를 서버 대신 아래 mock 서버로 (서버 없이 화면만 볼 때)
+const USE_MOCK_OCR = false; // true: 사진 읽기·원재료 판정을 mock 서버로
 const OCR_TIMEOUT_MS = 330000; // 서버의 OCR_TIMEOUT_SECONDS(300초)보다 조금 길게. 서버가 먼저 '확인 필요'를 돌려주게
 
 const NETWORK_MESSAGE = "서버에 연결할 수 없어요. 서버가 켜져 있는지 확인해 주세요.";
@@ -158,7 +158,7 @@ function toViewData(body, source, barcode) {
   return apiError("SERVER_ERROR", "서버 응답을 이해할 수 없어요.");
 }
 
-// 백엔드가 아직 reason을 안 보내서 임시로 구분한다 (팀에 reason 필드를 요청함)
+// reason이 없는 예전 서버 응답용
 function guessReason(body) {
   if (body.product) return "no_ingredients";
   return /오류/.test(body.message ?? "") ? "api_error" : "not_found";

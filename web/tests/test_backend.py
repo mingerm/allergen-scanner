@@ -40,13 +40,13 @@ def test_원재료_있으면_OCR_안부르고_바로_비교(client, monkeypatch)
 
 def test_원재료_없으면_OCR로(client):
     r = client.post("/api/scan", json={"barcode": "8800000000023", "uid": "u1"}).json()
-    assert r["status"] == "need_ocr"
+    assert r["status"] == "need_ocr" and r["reason"] == "no_ingredients"
     assert r["product"]["name"].startswith("샘플")
 
 
 def test_없는_바코드도_OCR로(client):
     r = client.post("/api/scan", json={"barcode": "8800000000999", "uid": "u1"}).json()
-    assert r["status"] == "need_ocr"
+    assert r["status"] == "need_ocr" and r["reason"] == "not_found"
 
 
 def test_OCR_못쓰면_확인필요(client, monkeypatch):
