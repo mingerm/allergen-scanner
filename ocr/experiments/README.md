@@ -33,9 +33,9 @@ Git에는 보고서와 그 보고서를 만든 노트북만 올린다. 데이터
 | 〃 | Gemini 원본·크롭 | [gemini_baseline](notebooks/ingredient_readability_gemini_baseline.ipynb), [gemini_cropped](notebooks/ingredient_readability_gemini_cropped.ipynb) |
 | [2026-11-19 라벨 문맥 크롭](reports/experiment-results-2026-11-19.md), [크롭 안내](reports/label-context-crops.md) | 라벨 문맥 크롭 71장 | [label_context](notebooks/ingredient_readability_label_context.ipynb) |
 | [설정 비교](reports/settings-comparison.md) | 레이아웃·이미지 블록 OCR 설정 | [settings_comparison](notebooks/ingredient_readability_settings_comparison.ipynb) (단일 이미지 진단 노트북은 로컬 전용) |
-| [대비·해상도 안내](reports/preprocessing-comparison.md), [2026-11-20 결과](reports/preprocessing-comparison-20261120.md) | 대비·해상도 6장 파일럿 | [preprocessing_comparison](notebooks/ingredient_readability_preprocessing_comparison.ipynb) |
-| [2026-11-20 타일 분할 파일럿](reports/tiling-comparison-20261120.md) | 타일 분할 6장 | [tiling_comparison](notebooks/ingredient_readability_tiling_comparison.ipynb) |
-| [2026-11-21 타일 분할 71장](reports/tiling-full-comparison-20261121.md) | P0·P4 71장 | [tiling_full](notebooks/ingredient_readability_tiling_full.ipynb) |
+| [대비·해상도 안내](reports/preprocessing-comparison.md), [2026-11-20 결과](reports/preprocessing-comparison-2026-11-20.md) | 대비·해상도 6장 파일럿 | [preprocessing_comparison](notebooks/ingredient_readability_preprocessing_comparison.ipynb) |
+| [2026-11-20 타일 분할 파일럿](reports/tiling-comparison-2026-11-20.md) | 타일 분할 6장 | [tiling_comparison](notebooks/ingredient_readability_tiling_comparison.ipynb) |
+| [2026-11-21 타일 분할 71장](reports/tiling-full-comparison-2026-11-21.md) | P0·P4 71장 | [tiling_full](notebooks/ingredient_readability_tiling_full.ipynb) |
 
 모든 노트북은 [colab-drive-packages](notebooks/colab-drive-packages.ipynb)로 Drive에 저장한 가상환경을 복원해 실행한다.
 실행 방법은 [노트북 실행 안내](notebooks/README.md)를 본다.

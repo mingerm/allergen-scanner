@@ -57,7 +57,7 @@ CLAHE는 대비를 보정할 뿐 흐림·곡률·반사로 사라진 글자를 �
 반복 원문을 중복 제거하지 않고 채점하며, 점수뿐 아니라 누락 목록과 이미지·전사를 확인한다.
 
 좋은 조건을 정한 뒤 `SAMPLE_MODE='all'`과 새 실행명으로 71장을 비교한다.
-첫 balanced6 실행 결과와 다음 설정 제안은 [2026-11-20 결과](preprocessing-comparison-20261120.md)에 정리했다.
+첫 balanced6 실행 결과와 다음 설정 제안은 [2026-11-20 결과](preprocessing-comparison-2026-11-20.md)에 정리했다.
 
 근거: [OpenCV CLAHE](https://docs.opencv.org/4.x/d5/daf/tutorial_py_histogram_equalization.html),
 [PaddleOCR VL 픽셀 상한](https://www.paddleocr.ai/main/en/version3.x/pipeline_usage/PaddleOCR-VL.html).

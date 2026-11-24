@@ -1,11 +1,11 @@
 # 타일 분할 OCR 비교 결과 (2026-11-20, balanced6, T4)
 
-[대비·해상도 비교 결과](preprocessing-comparison-20261120.md)의 후속 실행이다. 실행명은 `tiling-vl16-20261120-134611-aeb1ddb2`,
+[대비·해상도 비교 결과](preprocessing-comparison-2026-11-20.md)의 후속 실행이다. 실행명은 `tiling-vl16-20261120-134611-aeb1ddb2`,
 노트북은 [ingredient_readability_tiling_comparison.ipynb](../notebooks/ingredient_readability_tiling_comparison.ipynb)다.
 
 > **후속 결과:** 71장 실행에서는 P4가 P0보다 원재료 -7.44%p, 알레르기 -11.06%p 낮았다.
 > 아래의 "P4를 다음 기준 후보로 채택" 판단은 71장에서 유지되지 않았다.
-> [71장 타일 분할 비교 결과](tiling-full-comparison-20261121.md)를 본다.
+> [71장 타일 분할 비교 결과](tiling-full-comparison-2026-11-21.md)를 본다.
 
 ## 실행 환경
 

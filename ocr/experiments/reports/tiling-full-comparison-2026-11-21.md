@@ -1,6 +1,6 @@
 # 71장 타일 분할 OCR 비교 결과 (2026-11-21, T4)
 
-[6장 타일 분할 파일럿](tiling-comparison-20261120.md)의 후속 실행이다. 실행명은 `tiling71-vl16-20261121-152655-d9bbb2ae`,
+[6장 타일 분할 파일럿](tiling-comparison-2026-11-20.md)의 후속 실행이다. 실행명은 `tiling71-vl16-20261121-152655-d9bbb2ae`,
 노트북은 [ingredient_readability_tiling_full.ipynb](../notebooks/ingredient_readability_tiling_full.ipynb)다.
 
 **결론: 71장에서는 P4 타일 분할이 P0보다 낮았다. P4를 기준으로 채택하지 않고 P0을 유지한다.**
