@@ -13,8 +13,8 @@ services:
     # 컨테이너 내부 env
     environment:
       DATABASE_PATH: /data/app.sqlite3
-      FOOD_SAFETY_API_KEY: ${FOOD_SAFETY_API_KEY:-} # 미정
-      OCR_BASE_URL: ${OCR_BASE_URL:-} # 미정
+      FOOD_SAFETY_API_KEY: ${FOOD_SAFETY_API_KEY:-} 
+      OCR_BASE_URL: ${OCR_BASE_URL:-}
       OCR_TIMEOUT_SECONDS: ${OCR_TIMEOUT_SECONDS:-300}
     # 호스트에서 띄운 OCR 서버(ocr/scripts/serve.py)를 http://host.docker.internal:8001 로 부름
     # Docker Desktop(mac, Windows)은 원래 되고, Linux Docker Engine은 이 줄이 있어야 됨

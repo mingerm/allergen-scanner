@@ -1,8 +1,9 @@
 """모델이 돌려준 블록을 웹에 보낼 글자로 정리한다.
 
 PaddleOCR-VL은 사진 전체의 영역(제목·표·홍보 문구 등)을 읽으므로, 웹이 원재료 목록으로 쓰기 좋게
-1. 표(HTML)를 "항목: 값" 줄로 바꾸고, 2. 모델이 같은 말을 반복한 꼬리를 한 번으로 줄이고,
-3. `원재료명` 표시가 있으면 그 부분부터 다음 표시 항목(내용량, 영양정보 등) 전까지만 남긴다.
+1. 표(HTML)를 "항목: 값" 줄로 바꾸고, 2. 수식(LaTeX) 표기(`\\(`, `^{*}`, 글자 그대로의 `\\n` 등)를 걷어내고,
+3. 모델이 같은 말을 반복한 꼬리를 한 번으로 줄이고, 4. 줄 끝에 붙은 "밀, 우유 함유"를 따로 떼어 내고,
+5. `원재료명` 표시가 있으면 그 부분부터 다음 표시 항목(내용량, 영양정보 등) 전까지만 남긴다.
    이때 다른 곳에 있는 알레르기 안내("대두, 밀 함유", "같은 제조시설") 줄은 판정에 필요하므로 뒤에 붙인다.
 표시를 찾지 못하면 정리한 전체 글자를 그대로 돌려준다. 원본은 OCRResult.raw_text에 남는다.
 """
@@ -32,6 +33,16 @@ _NEXT_FIELD = re.compile(
 
 # 웹(parseLabelText)이 안내 문구로 분류하는 기준과 같다.
 _ALLERGY_NOTE = re.compile(r"제조\s*시설|혼입|함유\s*$")
+
+# 원재료 줄 끝에 띄어쓰기로 이어 붙은 "밀,우유,대두 함유" (쉼표로만 이어지면 원재료와 구분이 안 돼 두지 않는다)
+_ALLERGY_TAIL = re.compile(r"(?<![,，·ㆍ\s])\s+((?:[가-힣]{1,8}\s*[,，·ㆍ]\s*)*[가-힣]{1,8}\s*함유)\s*$")
+
+# 모델이 각주·기호를 수식으로 읽을 때 나오는 LaTeX 표기
+_LATEX_LINEBREAK = re.compile(r"\\\\|\\newline\b|\\n(?![a-zA-Z])")     # \\, \newline, 글자 그대로의 \n
+_LATEX_SCRIPT = re.compile(r"[\^_]\{([^{}]*)\}")                        # ^{*} -> *
+_LATEX_COMMAND_ARG = re.compile(r"\\[a-zA-Z]+\s*\{([^{}]*)\}")          # \text{가} -> 가
+_LATEX_SYMBOLS = {r"\cdot": "·", r"\times": "×", r"\sim": "~", r"\%": "%", r"\&": "&", r"\#": "#", r"\_": "_"}
+_LATEX_LEFTOVER = re.compile(r"\\[()\[\]]|\\[a-zA-Z]+|\$")              # \( \) \[ \] \quad $
 
 
 class _TableParser(HTMLParser):
@@ -80,6 +91,27 @@ def collapse_repetition(text: str) -> str:
     return _REPEAT.sub(lambda m: m.group(1), text)
 
 
+def strip_latex(text: str) -> str:
+    """'\\(^{*}이 제품은…\\n^{*}본 제품은…\\)' 같은 수식 표기를 보통 글자와 줄바꿈으로 바꾼다."""
+    if "\\" not in text and "^{" not in text and "_{" not in text and "$" not in text:
+        return text
+    text = _LATEX_LINEBREAK.sub("\n", text)
+    for _ in range(3):  # ^{\text{*}}처럼 겹친 표기
+        text = _LATEX_COMMAND_ARG.sub(r"\1", _LATEX_SCRIPT.sub(r"\1", text))
+    for command, symbol in _LATEX_SYMBOLS.items():
+        text = text.replace(command, symbol)
+    text = _LATEX_LEFTOVER.sub(" ", text)
+    return "\n".join(" ".join(line.split()) for line in text.splitlines())
+
+
+def split_allergy_tail(line: str) -> list[str]:
+    """'…허니버터시즈닝 밀,우유,대두 함유' -> ['…허니버터시즈닝', '밀,우유,대두 함유']"""
+    match = _ALLERGY_TAIL.search(line)
+    if not match or not line[:match.start()].strip():
+        return [line]
+    return [line[:match.start()].strip(), match.group(1)] 
+
+
 def _lines(blocks: Iterable[Mapping], collapse: bool) -> list[str]:
     lines = []
     for block in blocks:
@@ -88,14 +120,16 @@ def _lines(blocks: Iterable[Mapping], collapse: bool) -> list[str]:
         content = block.get("block_content") or ""
         if block.get("block_label") == "table" or "<table" in content:
             content = table_to_text(content)
+        content = strip_latex(content)
         if collapse:
             content = collapse_repetition(content)
-        lines.extend(line.strip() for line in content.splitlines())
+        for line in content.splitlines():
+            lines.extend(split_allergy_tail(line.strip()))
     return [line for line in lines if line]
 
 
-def ingredient_section(lines: list[str]) -> list[str] | None:
-    """원재료명 표시부터 다음 표시 항목 전까지의 줄. 표시가 없거나 내용이 비면 None."""
+def _section_span(lines: list[str]) -> tuple[int, int, list[str]] | None:
+    """(시작 줄, 끝 줄(미포함), 원재료 줄들). 표시가 없거나 내용이 비면 None."""
     for start, line in enumerate(lines):
         match = _INGREDIENT_LABEL.search(line)
         if match:
@@ -106,16 +140,26 @@ def ingredient_section(lines: list[str]) -> list[str] | None:
     first = line[match.end():].strip()
     if first:
         section.append(first)
-    for line in lines[start + 1:]:
-        if _NEXT_FIELD.match(line) or _INGREDIENT_LABEL.match(line):
-            break
-        section.append(line)
-    return section or None
+    end = start + 1
+    while end < len(lines) and not (_NEXT_FIELD.match(lines[end]) or _INGREDIENT_LABEL.match(lines[end])):
+        section.append(lines[end])
+        end += 1
+    return (start, end, section) if section else None
+
+
+def ingredient_section(lines: list[str]) -> list[str] | None:
+    """원재료명 표시부터 다음 표시 항목 전까지의 줄. 표시가 없거나 내용이 비면 None."""
+    span = _section_span(lines)
+    return span[2] if span else None
 
 
 def to_text(blocks: Iterable[Mapping], ingredients_only: bool = True, collapse_repeats: bool = True) -> str:
     lines = _lines(blocks, collapse_repeats)
-    section = ingredient_section(lines) if ingredients_only else None
-    if section:
-        lines = section + [line for line in lines if _ALLERGY_NOTE.search(line) and line not in section]
+    span = _section_span(lines) if ingredients_only else None
+    if span:
+        start, end, section = span
+        # 원재료 부분 밖에 있는 알레르기 안내만 뒤에 붙인다 (같은 줄이 두 번 들어가지 않게 위치로 거른다)
+        outside = lines[:start] + lines[end:]
+        notes = [line for line in outside if _ALLERGY_NOTE.search(line) and line not in section]
+        lines = section + list(dict.fromkeys(notes))
     return "\n".join(lines)

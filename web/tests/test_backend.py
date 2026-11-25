@@ -74,5 +74,13 @@ def test_OCR_결과는_확인하고_수정한뒤_비교(client, monkeypatch):
 
 def test_알레르기_저장(client):
     assert client.get("/api/users/u1").json() == {"allergens": ["우유"]}
-    assert client.put("/api/users/u1", json={"allergens": ["치즈"]}).status_code == 400
+    # 22종 밖의 항목도 저장. 공백 정리, 별칭은 22종 이름으로, 중복은 한 번만
+    r = client.put("/api/users/u1", json={"allergens": [" 키위 ", "계란", "알류", "kiwi", "KIWI"]})
+    assert r.status_code == 200 and r.json()["allergens"] == ["키위", "알류", "kiwi"]
+    assert client.get("/api/users/u1").json() == {"allergens": ["키위", "알류", "kiwi"]}
+    # 이름으로 쓸 수 없는 값, 너무 긴 이름, 너무 많은 항목은 거절
+    assert client.put("/api/users/u1", json={"allergens": ["<b>"]}).status_code == 400
+    assert client.put("/api/users/u1", json={"allergens": ["가" * 21]}).status_code == 400
+    assert client.put("/api/users/u1", json={"allergens": [f"항목{i}" for i in range(31)]}).status_code == 400
+    assert client.get("/api/users/u1").json() == {"allergens": ["키위", "알류", "kiwi"]}
     assert client.post("/api/scan", json={"barcode": "abc", "uid": "u1"}).status_code == 400

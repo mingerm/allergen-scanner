@@ -335,9 +335,14 @@ const pickerEls = {
   editLinks: document.querySelectorAll(".edit-allergens-link"), // 그 옆의 '변경' 버튼들
   options: document.getElementById("allergen-options"),
   saveBtn: document.getElementById("save-allergens-btn"),
+  customForm: document.getElementById("custom-allergen-form"),
+  customInput: document.getElementById("custom-allergen-input"),
+  customMsg: document.getElementById("custom-allergen-msg"),
+  customList: document.getElementById("custom-allergen-list"),
 };
 
-let myAllergens = loadMyAllergens(); // 예: ["milk", "soybean"]
+let myAllergens = loadMyAllergens(); // 예: ["milk", "soybean", "키위"] (22종은 id, 직접 추가한 건 이름)
+let draftCustom = [];                // 저장 전 화면에서 고치는 중인 직접 추가 항목
 
 // 22종 체크박스를 만든다 (처음 한 번)
 function renderAllergenOptions() {
@@ -348,13 +353,26 @@ function renderAllergenOptions() {
     </label>`).join("");
 }
 
+// 직접 추가한 항목 칩 (× 버튼으로 삭제)
+function renderCustomList() {
+  pickerEls.customList.innerHTML = draftCustom.map((name) => `
+    <span class="chip chip-custom">
+      <span>${esc(name)}<button type="button" class="chip-remove" data-name="${esc(name)}"
+        aria-label="${esc(name)} 삭제">×</button></span>
+    </span>`).join("");
+}
+
 // 저장된 값대로 체크 상태와 스캔 화면의 이름표를 맞춘다
 function showMyAllergens() {
   pickerEls.options.querySelectorAll("input").forEach((input) => {
     input.checked = myAllergens.includes(input.value);
   });
+  draftCustom = myAllergens.filter(isCustomAllergen);
+  renderCustomList();
+  pickerEls.customInput.value = "";
+  pickerEls.customMsg.textContent = "";
   const pills = myAllergens.length > 0
-    ? myAllergens.map((id) => `<span class="pill">${allergenName(id)}</span>`).join("")
+    ? myAllergens.map((id) => `<span class="pill">${esc(allergenName(id))}</span>`).join("")
     : `<span class="muted">없음 · 22종 전체 기준</span>`;
   pickerEls.summaries.forEach((el) => { el.innerHTML = pills; });
   pickerEls.editLinks.forEach((btn) => { btn.textContent = myAllergens.length > 0 ? "변경" : "등록"; });
@@ -362,9 +380,52 @@ function showMyAllergens() {
 
 pickerEls.editLinks.forEach((btn) => btn.addEventListener("click", () => showView("allergens")));
 
+// 직접 추가: 22종의 다른 이름(예: 계란)이면 목록에서 골라 주고, 아니면 이름만 찾는 항목으로
+pickerEls.customForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const typed = pickerEls.customInput.value.trim();
+  if (!typed) return;
+  const say = (text) => { pickerEls.customMsg.textContent = text; };
+  const key = allergenKey(typed);
+  if (!key) {
+    say("한글·영문·숫자로 20자까지 입력해 주세요.");
+    return;
+  }
+  if (!isCustomAllergen(key)) {
+    const box = pickerEls.options.querySelector(`input[value="${key}"]`);
+    if (box) box.checked = true;
+    say(`'${typed}'은(는) 목록의 '${allergenName(key)}'(으)로 골랐어요. 관련 원료까지 확인해요.`);
+    pickerEls.customInput.value = "";
+    return;
+  }
+  if (draftCustom.some((name) => sameAllergen(name, key))) {
+    say("이미 추가한 성분이에요.");
+    return;
+  }
+  const count = pickerEls.options.querySelectorAll("input:checked").length + draftCustom.length;
+  if (count >= MAX_ALLERGENS) {
+    say(`알레르기는 ${MAX_ALLERGENS}개까지 등록할 수 있어요.`);
+    return;
+  }
+  draftCustom.push(key);
+  renderCustomList();
+  pickerEls.customInput.value = "";
+  say(key.replaceAll(" ", "").length === 1
+    ? "한 글자 이름은 다른 단어 첫머리에도 나와서 '확인 필요'가 자주 나올 수 있어요. 저장을 눌러야 반영돼요."
+    : "저장을 눌러야 반영돼요.");
+});
+
+pickerEls.customList.addEventListener("click", (e) => {
+  const name = e.target.closest(".chip-remove")?.dataset.name;
+  if (name === undefined) return;
+  draftCustom = draftCustom.filter((n) => n !== name);
+  renderCustomList();
+  pickerEls.customMsg.textContent = "저장을 눌러야 반영돼요.";
+});
+
 pickerEls.saveBtn.addEventListener("click", () => {
   const checked = pickerEls.options.querySelectorAll("input:checked");
-  myAllergens = [...checked].map((input) => input.value);
+  myAllergens = [...[...checked].map((input) => input.value), ...draftCustom].slice(0, MAX_ALLERGENS);
   saveMyAllergens(myAllergens); // 브라우저에 저장. 서버에는 다음 요청 직전에 맞춘다
   showMyAllergens();
   renderOcrChips();             // 원재료 촬영 화면의 노랑 강조도 다시

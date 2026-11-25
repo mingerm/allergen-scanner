@@ -25,7 +25,7 @@ httpx -> httpx2 쓰라는 경고는 무시해도 무방
 ```text
 .
 ├── compose.yaml
-├── .env.example
+├── .env
 ├── codex-project-setup.md
 ├── README.md
 ├── web/

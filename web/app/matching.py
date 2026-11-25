@@ -4,18 +4,27 @@
 API에서 찾은 원재료와 사용자가 확인한 OCR 결과를 여기서 처리
 check(원재료 글자, 알레르기 이름 목록) ->
     {"level": "red" | "yellow" | "green",
-     "hits": [{"allergen": "우유", "matched": ["탈지분유"], "type": "contains" | "possible" | "facility"}]}
+     "hits": [{"allergen": "우유", "matched": ["탈지분유"], "type": "contains" | "possible" | "facility"}],
+     "coverage": [{"allergen": "우유", "scope": "dictionary" | "name_only" | "unsupported"}],
+     "limited": true | false}
 
 - contains: 원재료에 그 성분(또는 그 성분으로 만든 원료)이 있음 -> 빨강
 - possible: 들어 있을 수 있음(젤라틴, 크림 등) 또는 OCR 오타로 보이는 단어 -> 노랑
 - facility: "같은 제조시설에서…" 안내에만 나옴. matched[0]이 그 문장 -> 노랑
 안전 우선: 애매하면 놓치는 쪽보다 한 단계 높게 본다. '무첨가' 같은 부정 표현도 따로 빼지 않는다.
+
+검사 범위(coverage)
+- dictionary: 22종. TERMS의 관련 원료 단어까지 찾는다
+- name_only: 사용자가 직접 추가한 항목(예: 키위). 그 이름만 찾는다. '키위농축액'은 잡지만
+  이름 없이 들어간 원료('혼합과일농축액' 등)는 못 잡는다. 그래서 못 찾아도 '없다'는 뜻이 아니다
+- unsupported: 이름으로 쓸 수 없는 값. 비교하지 못함
+level은 찾은 근거로만 정한다. 범위가 좁은 항목이 있으면 limited=true로 따로 알려서 화면이 안내하게 한다.
 """
 from difflib import SequenceMatcher
 import re
 import unicodedata
 
-from app.schemas import ALLERGENS
+from app.schemas import ALLERGENS, normalize_allergens
 
 # 알레르기별 단어. contains/possible은 원재료에서 찾을 단어, exclude는 그 단어가 들어 있지만 다른 것
 # 한 글자 단어(밀, 게, 굴, 잣, 콩, 닭)는 단어 첫머리에 올 때만 찾는다 (예: '밀가루'는 O, '메밀'은 X)
@@ -71,10 +80,25 @@ def _pattern(term):
     return re.compile(re.escape(term))
 
 
-_COMPILED = {
-    name: {kind: [(t, _pattern(t)) for t in spec.get(kind, [])] for kind in ("contains", "possible")}
-    for name, spec in TERMS.items()
-}
+def _compile(spec):
+    return {kind: [(t, _pattern(t)) for t in spec.get(kind, [])] for kind in ("contains", "possible")}
+
+
+_COMPILED = {name: _compile(spec) for name, spec in TERMS.items()}
+_HANGUL_OR_WORD = "0-9A-Za-z가-힣"
+
+
+def _custom_compiled(name):
+    """직접 추가한 항목: 이름만 찾는다. 글자 사이 공백은 무시 (OCR이 '키 위'로 읽는 경우)"""
+    compact = name.replace(" ", "")
+    body = r"\s*".join(re.escape(ch) for ch in compact)
+    if len(compact) == 1:
+        # 한 글자(예: 배)는 '배합'처럼 다른 단어 첫머리에도 나온다.
+        # 그 글자만 단어로 있으면 contains, 단어 첫머리에 있으면 possible
+        contains = re.compile(rf"(?<![{_HANGUL_OR_WORD}]){body}(?![{_HANGUL_OR_WORD}])", re.IGNORECASE)
+        possible = re.compile(rf"(?<![가-힣]){body}", re.IGNORECASE)
+        return {"contains": [(name, contains)], "possible": [(name, possible)]}
+    return {"contains": [(name, re.compile(body, re.IGNORECASE))], "possible": []}
 
 
 def _mask(text, words):
@@ -124,20 +148,24 @@ def _fuzzy(segment, name, already):
     return hits
 
 
-def _scan(segment, name):
+def _scan(segment, name, compiled):
     """한 문장에서 알레르기 하나의 contains·possible 단어"""
-    spec = TERMS[name]
-    masked = _mask(segment, spec.get("exclude", []))
-    contains = _find(masked, _COMPILED[name]["contains"], segment)
-    possible = [w for w in _find(masked, _COMPILED[name]["possible"], segment) if w not in contains]
-    possible += _fuzzy(masked, name, contains + possible)
+    in_dictionary = name in TERMS
+    masked = _mask(segment, TERMS[name].get("exclude", [])) if in_dictionary else segment
+    contains = _find(masked, compiled["contains"], segment)
+    possible = [w for w in _find(masked, compiled["possible"], segment) if w not in contains]
+    if in_dictionary:  # OCR 오타 추정은 사전 단어가 있는 22종만
+        possible += _fuzzy(masked, name, contains + possible)
     return contains, possible
 
 
 def check(ingredients, allergens):
     text = unicodedata.normalize("NFC", ingredients or "")
     # 고른 게 없으면 22종 전체 기준 (화면의 '22종 전체 기준'과 같게)
-    targets = [a for a in allergens if a in TERMS] if allergens else list(ALLERGENS)
+    # 22종 밖의 항목도 빼지 않는다: 이름만 찾고 coverage에 name_only로 남긴다
+    targets, wrong = normalize_allergens(allergens) if allergens else (list(ALLERGENS), [])
+    coverage = [{"allergen": a, "scope": "dictionary" if a in TERMS else "name_only"} for a in targets]
+    coverage += [{"allergen": str(a), "scope": "unsupported"} for a in wrong]
 
     segments = [s.strip() for s in _SENTENCE.split(text) if s and s.strip()]
     facility_lines = [s for s in segments if _FACILITY.search(s)]
@@ -145,9 +173,10 @@ def check(ingredients, allergens):
 
     hits = []
     for name in targets:
+        compiled = _COMPILED[name] if name in TERMS else _custom_compiled(name)
         contains, possible = [], []
         for segment in ingredient_lines:
-            c, p = _scan(segment, name)
+            c, p = _scan(segment, name, compiled)
             contains += [w for w in c if w not in contains]
             possible += [w for w in p if w not in possible]
         possible = [w for w in possible if w not in contains]
@@ -157,15 +186,16 @@ def check(ingredients, allergens):
         if possible:
             hits.append({"allergen": name, "matched": possible, "type": "possible"})
         for line in facility_lines:
-            c, _ = _scan(line, name)
+            c, _ = _scan(line, name, compiled)
             if c:
                 hits.append({"allergen": name, "matched": [line], "type": "facility"})
                 break
 
     if any(h["type"] == "contains" for h in hits):
         level = "red"
-    elif hits:
-        level = "yellow"
+    elif hits or any(c["scope"] == "unsupported" for c in coverage):
+        level = "yellow"  # 비교하지 못한 항목이 있으면 초록을 주지 않는다
     else:
         level = "green"
-    return {"level": level, "hits": hits}
+    limited = any(c["scope"] != "dictionary" for c in coverage)
+    return {"level": level, "hits": hits, "coverage": coverage, "limited": limited}

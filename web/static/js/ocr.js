@@ -131,7 +131,7 @@ function renderOcrChips() {
   }
   const { list, notes } = parseLabelText(ocrText);
   const targets = myAllergens.length > 0 ? myAllergens : ALLERGENS.map((a) => a.id);
-  const isHit = (item) => findAllergenIds(item).some((id) => targets.includes(id));
+  const isHit = (item) => targets.some((key) => hasAllergen(item, key)); // 직접 추가한 항목은 이름으로
   ocrEls.chips.innerHTML = list.length > 0
     ? list.map((item) => `<span class="ocr-chip${isHit(item) ? " hit" : ""}">${esc(item)}</span>`)
         .join(`<span class="ocr-sep" aria-hidden="true">·</span>`)

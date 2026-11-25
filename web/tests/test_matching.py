@@ -30,7 +30,9 @@ def test_들어있으면_빨강_근거는_원재료_단어():
 
 
 def test_없으면_초록():
-    assert check("쌀, 설탕, 정제소금", ["우유", "밀"]) == {"level": "green", "hits": []}
+    r = check("쌀, 설탕, 정제소금", ["우유", "밀"])
+    assert (r["level"], r["hits"], r["limited"]) == ("green", [], False)
+    assert r["coverage"] == [{"allergen": "우유", "scope": "dictionary"}, {"allergen": "밀", "scope": "dictionary"}]
 
 
 def test_고른게_없으면_22종_전체():
@@ -96,4 +98,48 @@ def test_API에서_실제_matching으로_판정(tmp_path, monkeypatch):
 
     # OCR로 읽은 원재료는 안 걸려도 초록 대신 노랑
     r = client.post("/api/confirm", json={"ingredients": "쌀, 설탕", "uid": "u1"}).json()
-    assert r["result"] == {"level": "yellow", "hits": []}
+    assert (r["result"]["level"], r["result"]["hits"]) == ("yellow", [])
+
+
+# ---------- 직접 추가한 알레르기 (22종 밖) ----------
+
+def test_직접_추가한_항목도_빼지_않고_이름으로_찾는다():
+    r = check("밀가루, 키위농축액, 설탕", ["우유", "키위"])
+    assert r["level"] == "red"
+    assert by_allergen(r) == {"키위": {"allergen": "키위", "matched": ["키위농축액"], "type": "contains"}}
+    assert r["coverage"] == [{"allergen": "우유", "scope": "dictionary"}, {"allergen": "키위", "scope": "name_only"}]
+    assert r["limited"] is True
+
+
+def test_직접_추가한_항목을_못찾아도_초록이지만_범위가_좁다고_알린다():
+    # 22종 밖만 등록해도 비교 대상이 비어서 초록이 되면 안 된다 -> coverage에 남아 있어야 함
+    r = check("쌀, 설탕", ["키위"])
+    assert r["level"] == "green"
+    assert r["coverage"] == [{"allergen": "키위", "scope": "name_only"}] and r["limited"] is True
+
+
+def test_직접_추가한_항목은_대소문자_공백_무시():
+    assert by_allergen(check("Kiwi juice, 키 위", ["kiwi", "키위"])).keys() == {"kiwi", "키위"}
+
+
+def test_직접_추가한_한글자는_단어로_있을때만_빨강():
+    assert check("배(국산), 설탕", ["배"])["hits"] == [{"allergen": "배", "matched": ["배"], "type": "contains"}]
+    assert check("배합유, 설탕", ["배"])["hits"] == [{"allergen": "배", "matched": ["배합유"], "type": "possible"}]
+    assert check("소금배, 설탕", ["배"])["hits"] == []
+
+
+def test_22종_별칭은_사전으로_검사():
+    r = check("마요네즈", ["계란"])
+    assert r["coverage"] == [{"allergen": "알류", "scope": "dictionary"}]
+    assert by_allergen(r)["알류"]["matched"] == ["마요네즈"]
+
+
+def test_비교할_수_없는_항목이_있으면_초록을_주지_않는다():
+    r = check("쌀", ["<script>"])
+    assert r["level"] == "yellow"
+    assert r["coverage"] == [{"allergen": "<script>", "scope": "unsupported"}]
+
+
+def test_직접_추가한_항목도_제조시설_문구에서_찾는다():
+    r = check("쌀, 설탕\n이 제품은 키위를 사용한 제품과 같은 제조시설에서 제조", ["키위"])
+    assert r["level"] == "yellow" and r["hits"][0]["type"] == "facility"

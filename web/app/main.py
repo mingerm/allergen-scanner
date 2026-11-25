@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import config, ocr_client, pipeline, storage
 from app.config import WEB_DIR
-from app.schemas import ALLERGENS, ConfirmReq, ScanReq, UserAllergens
+from app.schemas import ALLERGENS, MAX_ALLERGENS, ConfirmReq, ScanReq, UserAllergens, normalize_allergens
 
 app = FastAPI(title="식품 성분 스캐닝 파이프라인", version="0.1.0")
 app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
@@ -33,11 +33,14 @@ def get_user(uid: str):
 
 @app.put("/api/users/{uid}")
 def save_user(uid: str, body: UserAllergens):
-    wrong = set(body.allergens) - set(ALLERGENS)
+    # 22종 밖의 항목도 받는다 (이름만 검색, matching.check가 coverage로 알려줌)
+    allergens, wrong = normalize_allergens(body.allergens)
     if wrong:
-        raise HTTPException(400, f"없는 항목: {sorted(wrong)}")
-    storage.save_allergens(uid, body.allergens)
-    return {"ok": True}
+        raise HTTPException(400, f"쓸 수 없는 이름: {wrong}")
+    if len(allergens) > MAX_ALLERGENS:
+        raise HTTPException(400, f"알레르기는 {MAX_ALLERGENS}개까지")
+    storage.save_allergens(uid, allergens)
+    return {"ok": True, "allergens": allergens}
 
 
 @app.post("/api/scan")
