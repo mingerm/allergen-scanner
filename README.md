@@ -21,14 +21,17 @@
 ## 시스템 구성
 
 ```text
-┌──────────────┐  HTTP   ┌───────────────────────────┐  HTTPS  ┌─────────────────────┐
-│   브라우저     │ ──────▶ │ web (FastAPI, Docker)      │ ──────▶ │ 식품안전나라 Open API  │
-│ static/ SPA  │ ◀────── │  :8000                     │         └─────────────────────┘
-└──────────────┘         │  ├─ pipeline  조회·판정 흐름   │  HTTP   ┌─────────────────────┐
-                         │  ├─ matching  성분 비교       │ ──────▶ │ ocr (FastAPI, 호스트) │
-                         │  └─ storage   SQLite         │         │  :8001  PaddleOCR-VL │
-                         └───────────────────────────┘         └─────────────────────┘
++--------------+         +--------------------------------+         +-------------------------+
+| Browser      |  HTTP   | web (FastAPI, Docker)          |  HTTP   | Food Safety Korea API   |
+| static/ SPA  | <-----> | :8000                          | ------> |                         |
++--------------+         |                                |         +-------------------------+
+                         | +-- pipeline: lookup/decision  |         +-------------------------+
+                         | +-- matching: ingredients      |  HTTP   | ocr (FastAPI, host)     |
+                         | `-- storage: SQLite            | ------> | :8001 / PaddleOCR-VL    |
+                         +--------------------------------+         +-------------------------+
 ```
+
+`Food Safety Korea API`는 식품안전나라 Open API입니다. `pipeline`은 조회·판정 흐름, `matching`은 성분 비교, `storage`는 SQLite 저장을 담당합니다.
 
 처리 흐름은 다음과 같습니다.
 
