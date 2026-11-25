@@ -218,5 +218,5 @@ docker compose version
 | 이름  | 역할 |
 |---|---|
 |김민균 | ocr experiments & eval|
-| | | 
+|박선웅 | front-end| 
 | | |
