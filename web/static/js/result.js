@@ -128,10 +128,15 @@ function renderProduct(el, data, verdict, myIds) {
   if (!pills && verdict.color === "yellow" && fromOcr) {
     desc = "사진으로 읽은 결과라 빠진 글자가 있을 수 있어요. 포장 표시를 꼭 확인하세요.";
   }
+  // 초록이어도 이름만 찾은 항목이 있으면 '없다'고 읽히지 않게
+  if (verdict.color === "green" && verdict.limited) {
+    desc = "직접 추가한 항목은 이름만 찾았어요. 아래 검사 범위를 확인하세요.";
+  }
 
   el.innerHTML = `
     ${productCard(p.name ?? "이름 없는 제품", subtitle)}
     ${verdictBox(verdict.color, { pills, desc })}
+    ${scopeSection(verdict)}
     ${evidenceSection(verdict)}
     ${cautionSection(verdict.cautions)}
     ${ingredientSection(data.ingredients, verdict)}
@@ -152,6 +157,41 @@ function verdictPills(verdict, myIds) {
     });
   }
   return [...names.values()].join("");
+}
+
+// 검사 범위: 이름만 찾은(또는 비교 못 한) 항목이 있을 때 알레르기마다 무엇을 확인했는지
+// '찾지 못함'은 주어진 표시 정보에서 못 찾았다는 뜻이지, 먹어도 된다는 뜻이 아니다
+function scopeSection(verdict) {
+  if (!verdict.limited) return "";
+  const has = (list, id) => list.some((a) => a.id === id);
+  const rows = verdict.coverage.map((c) => {
+    let status;
+    let tone = "";
+    if (has(verdict.confirmed, c.id)) {
+      [status, tone] = ["원재료에서 확인됨", "red"];
+    } else if (has(verdict.possible, c.id)) {
+      [status, tone] = ["들어 있을 수 있음", "yellow"];
+    } else if (verdict.cautions.some((x) => x.allergenIds.includes(c.id))) {
+      [status, tone] = ["같은 제조시설 안내에 있음", "yellow"];
+    } else if (c.scope === "dictionary") {
+      status = "찾지 못함 (관련 원료까지 확인)";
+    } else if (c.scope === "name_only") {
+      [status, tone] = ["이름은 찾지 못함 · 관련 원료까지 확인하는 기능은 아직 없음", "yellow"];
+    } else {
+      [status, tone] = ["확인하지 못함", "yellow"];
+    }
+    return `
+      <li>
+        <span class="scope-name">${esc(c.name)}</span>
+        <span class="scope-status${tone ? ` scope-${tone}` : ""}">${esc(status)}</span>
+      </li>`;
+  });
+  return `
+    <div class="card">
+      <h3 class="section-title">검사 범위</h3>
+      <ul class="scope-list">${rows.join("")}</ul>
+      <p class="muted small">직접 추가한 항목은 원재료에서 그 이름만 찾아요. 이름 없이 다른 원료에 들어 있는 경우는 포장 표시나 제조사에 확인해 주세요.</p>
+    </div>`;
 }
 
 // 검출 근거: 원재료 → 알레르기

@@ -1,5 +1,7 @@
-// 알레르기 유발물질 22종 + '내 알레르기' 저장 + 사용자 번호(uid)
+// 알레르기 유발물질 22종 + 직접 추가한 항목 + '내 알레르기' 저장 + 사용자 번호(uid)
 // 이름은 백엔드(app/schemas.py의 ALLERGENS)와 글자까지 같다. 서버와는 한글 이름으로 주고받는다.
+// 내 알레르기 목록의 값('키')은 22종이면 id("milk"), 직접 추가한 항목이면 그 이름("키위")이다.
+// 직접 추가한 항목은 원재료에서 이름만 찾는다 (서버 coverage: name_only)
 
 const ALLERGENS = [
   { id: "egg", name: "알류" },
@@ -58,15 +60,31 @@ const POSSIBLE_KEYWORDS = {
   egg: ["난각"],
 };
 
+// 22종을 다른 이름으로 입력하면 22종으로 (백엔드 app/schemas.py의 ALIASES와 같게)
+const ALLERGEN_ALIASES = {
+  계란: "egg", 달걀: "egg", 난류: "egg", 알: "egg",
+  소고기: "beef", 돼지: "pork", 닭: "chicken",
+  콩: "soybean", 아황산: "sulfite", 아황산염: "sulfite", 조개: "shellfish",
+};
+
+// 직접 추가하는 이름: 한글·영문·숫자·공백, 20자까지. 모두 30개까지 (백엔드와 같게)
+const CUSTOM_NAME = /^[0-9A-Za-z가-힣](?:[0-9A-Za-z가-힣 ]{0,18}[0-9A-Za-z가-힣])?$/;
+const MAX_ALLERGENS = 30;
+
 const MY_ALLERGENS_KEY = "myAllergens"; // 브라우저 저장소(localStorage)에 쓸 이름
 const UID_KEY = "uid";
 
-// 저장된 내 알레르기 id 목록을 읽는다. 없거나 읽을 수 없으면 빈 배열
+// 저장된 내 알레르기 키 목록을 읽는다. 없거나 읽을 수 없으면 빈 배열
+// 22종 id와 직접 추가한 이름을 모두 남긴다 (쓸 수 없는 값만 뺀다)
 function loadMyAllergens() {
   try {
     const saved = JSON.parse(localStorage.getItem(MY_ALLERGENS_KEY)) ?? [];
-    const validIds = ALLERGENS.map((a) => a.id);
-    return Array.isArray(saved) ? saved.filter((id) => validIds.includes(id)) : [];
+    if (!Array.isArray(saved)) return [];
+    const keys = [];
+    saved.filter((v) => typeof v === "string").map(allergenKey).forEach((key) => {
+      if (key && !keys.some((k) => sameAllergen(k, key))) keys.push(key);
+    });
+    return keys.slice(0, MAX_ALLERGENS);
   } catch (e) {
     return []; // 시크릿 창처럼 저장소를 못 쓰는 경우
   }
@@ -81,14 +99,32 @@ function saveMyAllergens(ids) {
   }
 }
 
-// "milk" → "우유"
-function allergenName(id) {
-  return ALLERGENS.find((a) => a.id === id)?.name ?? id;
+// "milk" → "우유", 직접 추가한 "키위" → "키위"
+function allergenName(key) {
+  return ALLERGENS.find((a) => a.id === key)?.name ?? key;
 }
 
-// "우유" → "milk" (서버가 보낸 이름을 화면용 id로)
+// "우유" → "milk" (22종이 아니면 null)
 function allergenIdByName(name) {
   return ALLERGENS.find((a) => a.name === name || a.id === name)?.id ?? null;
+}
+
+// 입력·서버 이름 → 화면용 키. 22종(별칭 포함)이면 id, 아니면 정리한 이름. 쓸 수 없으면 null
+function allergenKey(text) {
+  const name = String(text ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
+  const id = allergenIdByName(name) ?? ALLERGEN_ALIASES[name.replaceAll(" ", "")];
+  if (id) return id;
+  return CUSTOM_NAME.test(name) ? name : null;
+}
+
+function isCustomAllergen(key) {
+  return !ALLERGENS.some((a) => a.id === key);
+}
+
+// 같은 항목인지 (직접 추가한 이름은 대소문자·공백 무시)
+function sameAllergen(a, b) {
+  const fold = (k) => k.replaceAll(" ", "").toLowerCase();
+  return a === b || (isCustomAllergen(a) && isCustomAllergen(b) && fold(a) === fold(b));
 }
 
 // 서버에 보낼 이름 목록. 아무것도 안 골랐으면 22종 전체 (화면의 '22종 전체 기준'과 맞추려고)
@@ -118,9 +154,12 @@ function makeUid() {
     ?? `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-// 글자에 들어 있는 알레르기 id (단어가 들어 있는지만 본다)
-function findAllergenIds(text, keywords = ALLERGEN_KEYWORDS) {
-  return ALLERGENS
-    .filter((a) => (keywords[a.id] ?? []).some((word) => text.includes(word)))
-    .map((a) => a.id);
+// 글자에 그 알레르기 단어가 들어 있는지 (단어가 들어 있는지만 본다)
+// 직접 추가한 항목은 이름 자체를 공백·대소문자 무시하고 찾는다 (possible 단어는 없음)
+function hasAllergen(text, key, keywords = ALLERGEN_KEYWORDS) {
+  if (isCustomAllergen(key)) {
+    if (keywords !== ALLERGEN_KEYWORDS) return false;
+    return String(text).replace(/\s+/g, "").toLowerCase().includes(key.replaceAll(" ", "").toLowerCase());
+  }
+  return (keywords[key] ?? []).some((word) => text.includes(word));
 }

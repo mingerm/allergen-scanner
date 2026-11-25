@@ -40,13 +40,13 @@ def test_원재료_있으면_OCR_안부르고_바로_비교(client, monkeypatch)
 
 def test_원재료_없으면_OCR로(client):
     r = client.post("/api/scan", json={"barcode": "8800000000023", "uid": "u1"}).json()
-    assert r["status"] == "need_ocr"
+    assert r["status"] == "need_ocr" and r["reason"] == "no_ingredients"
     assert r["product"]["name"].startswith("샘플")
 
 
 def test_없는_바코드도_OCR로(client):
     r = client.post("/api/scan", json={"barcode": "8800000000999", "uid": "u1"}).json()
-    assert r["status"] == "need_ocr"
+    assert r["status"] == "need_ocr" and r["reason"] == "not_found"
 
 
 def test_OCR_못쓰면_확인필요(client, monkeypatch):
@@ -74,5 +74,13 @@ def test_OCR_결과는_확인하고_수정한뒤_비교(client, monkeypatch):
 
 def test_알레르기_저장(client):
     assert client.get("/api/users/u1").json() == {"allergens": ["우유"]}
-    assert client.put("/api/users/u1", json={"allergens": ["치즈"]}).status_code == 400
+    # 22종 밖의 항목도 저장. 공백 정리, 별칭은 22종 이름으로, 중복은 한 번만
+    r = client.put("/api/users/u1", json={"allergens": [" 키위 ", "계란", "알류", "kiwi", "KIWI"]})
+    assert r.status_code == 200 and r.json()["allergens"] == ["키위", "알류", "kiwi"]
+    assert client.get("/api/users/u1").json() == {"allergens": ["키위", "알류", "kiwi"]}
+    # 이름으로 쓸 수 없는 값, 너무 긴 이름, 너무 많은 항목은 거절
+    assert client.put("/api/users/u1", json={"allergens": ["<b>"]}).status_code == 400
+    assert client.put("/api/users/u1", json={"allergens": ["가" * 21]}).status_code == 400
+    assert client.put("/api/users/u1", json={"allergens": [f"항목{i}" for i in range(31)]}).status_code == 400
+    assert client.get("/api/users/u1").json() == {"allergens": ["키위", "알류", "kiwi"]}
     assert client.post("/api/scan", json={"barcode": "abc", "uid": "u1"}).status_code == 400

@@ -24,12 +24,15 @@ def scan(barcode, uid):
     try:
         product = products.find(barcode)
     except products.ApiError:
-        return {"status": "need_ocr", "product": None, "message": "제품 조회 중 오류, 원재료 사진을 찍어주세요"}
+        return {"status": "need_ocr", "reason": "api_error", "product": None,
+                "message": "제품 조회 중 오류, 원재료 사진을 찍어주세요"}
 
     if product is None:
-        return {"status": "need_ocr", "product": None, "message": "등록 안 된 바코드, 원재료 사진을 찍어주세요"}
+        return {"status": "need_ocr", "reason": "not_found", "product": None,
+                "message": "등록 안 된 바코드, 원재료 사진을 찍어주세요"}
     if not product["ingredients"]:
-        return {"status": "need_ocr", "product": product, "message": "원재료 정보가 없어요, 원재료 사진을 찍어주세요"}
+        return {"status": "need_ocr", "reason": "no_ingredients", "product": product,
+                "message": "원재료 정보가 없어요, 원재료 사진을 찍어주세요"}
 
     result = compare(product["ingredients"], storage.get_allergens(uid), from_ocr=False)
     return {"status": "result", "product": product, "result": result}
@@ -38,6 +41,8 @@ def scan(barcode, uid):
 def read_label(image, filename="label.jpg"):
     try:
         text = ocr_client.recognize(image, filename)
+    except ocr_client.InvalidImage:
+        raise  # 사진 자체 문제는 main에서 422로
     except ocr_client.OcrError as e:
         return {"status": "check_needed", "text": "", "message": f"확인 필요: {e}"}
     # 바로 비교하지 않고 사용자가 확인/수정하게 돌려줌
