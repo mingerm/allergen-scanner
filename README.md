@@ -17,6 +17,7 @@
 - [프로젝트 구조](#프로젝트-구조)
 - [판정 기준](#판정-기준)
 - [기여 방법](#기여-방법)
+- [팀원](#팀원)
 
 ## 시스템 구성
 
@@ -211,3 +212,11 @@ python -m pytest ocr/tests/test_postprocess.py # OCR 결과 후처리
 docker version
 docker compose version
 ```
+
+## 팀원
+
+| 이름  | 역할 |
+|---|---|
+|김민균 | ocr experiments & eval|
+| | | 
+| | |
