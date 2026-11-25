@@ -1,5 +1,5 @@
 // 원재료 촬영 화면 (OCR)
-// 사진 찍기/고르기 → 줄여서 보내기 → "읽는 중…" → 인식된 원재료 칩(내 알레르기 성분은 노랑) → 알레르기 성분 확인
+// 사진 찍기/고르기 → 원본 보내기(서버가 못 받을 때만 다시 저장) → "읽는 중…" → 인식된 원재료 칩(내 알레르기 성분은 노랑) → 알레르기 성분 확인
 // 칩의 노랑 강조는 브라우저에서 간단히 하고, 진짜 판정은 '알레르기 성분 확인'을 누를 때 서버(/api/confirm)가 한다.
 // (서버는 그때 글자를 그 바코드의 원재료로 저장하니까, 사용자가 확인하기 전에는 부르지 않는다)
 // 화면 전환(showView)과 결과 그리기(showResult)는 app.js에 있다
@@ -99,8 +99,8 @@ async function onPhotoSelected(file) {
   setOcrStatus("");
   setOcrBusy(true);
 
-  const small = await shrinkImage(file);
-  const res = await recognizeIngredients(small);
+  const upload = await prepareImage(file);
+  const res = await recognizeIngredients(upload);
   setOcrBusy(false);
 
   if (res.status === "ok" && res.text.trim()) {
@@ -131,7 +131,7 @@ function renderOcrChips() {
   }
   const { list, notes } = parseLabelText(ocrText);
   const targets = myAllergens.length > 0 ? myAllergens : ALLERGENS.map((a) => a.id);
-  const isHit = (item) => findAllergenIds(item).some((id) => targets.includes(id));
+  const isHit = (item) => targets.some((key) => hasAllergen(item, key)); // 직접 추가한 항목은 이름으로
   ocrEls.chips.innerHTML = list.length > 0
     ? list.map((item) => `<span class="ocr-chip${isHit(item) ? " hit" : ""}">${esc(item)}</span>`)
         .join(`<span class="ocr-sep" aria-hidden="true">·</span>`)
@@ -141,21 +141,57 @@ function renderOcrChips() {
   ocrEls.notes.hidden = !ocrEls.editor.hidden || notes.length === 0;
 }
 
-// 큰 사진은 긴 변 1600px의 JPEG로 줄여서 보낸다 (휴대폰 사진은 수 MB라 올리는 데 오래 걸림)
-async function shrinkImage(file, maxSide = 1600) {
+// 서버로 보낼 사진을 고른다. 기본은 원본 그대로 보낸다.
+// OCR 설정은 원본 해상도로 검증했고, 실험에서 축소된 사진일수록 작은 원재료 글씨를 놓쳤다.
+// 크기 조정과 EXIF 회전은 서버·모델이 처리하므로 브라우저에서 줄이거나 다시 저장하지 않는다.
+// 서버가 받을 수 없는 경우에만 다시 저장한다 (서버 제한: 20MB, 6400만 픽셀, JPEG·PNG·WebP·BMP)
+const UPLOAD_MAX_BYTES = 15 * 1024 * 1024;  // 서버 20MB보다 여유 있게
+const UPLOAD_MAX_PIXELS = 64_000_000;
+const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "image/bmp"];
+const RESIZE_MAX_SIDE = 4000;               // 줄여야 할 때도 서버가 받는 범위에서 크게 (4:3 기준 약 1200만 화소)
+
+async function prepareImage(file) {
+  if (UPLOAD_TYPES.includes(file.type)) {
+    if (file.size <= UPLOAD_MAX_BYTES) {
+      const size = await imageSize(file);
+      if (!size || size.width * size.height <= UPLOAD_MAX_PIXELS) return file;
+    }
+    return (await reencodeJpeg(file, RESIZE_MAX_SIDE)) ?? file; // 서버 제한을 넘는 큰 사진
+  }
+  // 서버가 못 읽는 형식(예: HEIC): 크기는 그대로 JPEG로만 바꾸고, 그래도 크면 줄인다
+  const converted = await reencodeJpeg(file, Infinity);
+  if (converted && converted.size <= UPLOAD_MAX_BYTES) return converted;
+  return (await reencodeJpeg(file, RESIZE_MAX_SIDE)) ?? file;
+}
+
+// 디코딩 없이 크기만 읽는다. 못 읽으면 null (서버가 판단하게 원본을 보낸다)
+function imageSize(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { resolve({ width: img.naturalWidth, height: img.naturalHeight }); URL.revokeObjectURL(url); };
+    img.onerror = () => { resolve(null); URL.revokeObjectURL(url); };
+    img.src = url;
+  });
+}
+
+// 긴 변 maxSide 이하, 서버 픽셀 제한 이하의 JPEG(품질 0.92)로 다시 저장한다. 실패하면 null
+async function reencodeJpeg(file, maxSide) {
   try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height),
+      Math.sqrt(UPLOAD_MAX_PIXELS / (bitmap.width * bitmap.height)));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
     canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-    if (!blob) return file;
-    const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+    bitmap.close?.();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    if (!blob) return null;
+    const name = (file.name || "label").replace(/\.[^.]+$/, "") + ".jpg";
     return new File([blob], name, { type: "image/jpeg" });
   } catch (e) {
-    return file; // 줄이기에 실패하면 원본 그대로
+    return null;
   }
 }
 

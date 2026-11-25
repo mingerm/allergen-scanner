@@ -6,9 +6,9 @@
 //   PUT  /api/users/{uid}  {allergens: ["우유", …]}      → 내 알레르기 저장
 // 서버 응답은 여기서 화면용 모양(아래 viewData)으로 바꿔서 넘긴다. 다른 파일은 서버 모양을 몰라도 된다.
 
-const USE_MOCK = true;      // true: 바코드 조회를 서버 대신 아래 mock 서버로
-const USE_MOCK_OCR = true;  // true: 사진 읽기·원재료 판정을 mock 서버로
-const OCR_TIMEOUT_MS = 30000; // OCR은 오래 걸릴 수 있어서 넉넉하게
+const USE_MOCK = false;     // true: 바코드 조회를 서버 대신 아래 mock 서버로 (서버 없이 화면만 볼 때)
+const USE_MOCK_OCR = false; // true: 사진 읽기·원재료 판정을 mock 서버로
+const OCR_TIMEOUT_MS = 330000; // 서버의 OCR_TIMEOUT_SECONDS(300초)보다 조금 길게. 서버가 먼저 '확인 필요'를 돌려주게
 
 const NETWORK_MESSAGE = "서버에 연결할 수 없어요. 서버가 켜져 있는지 확인해 주세요.";
 
@@ -158,7 +158,7 @@ function toViewData(body, source, barcode) {
   return apiError("SERVER_ERROR", "서버 응답을 이해할 수 없어요.");
 }
 
-// 백엔드가 아직 reason을 안 보내서 임시로 구분한다 (팀에 reason 필드를 요청함)
+// reason이 없는 예전 서버 응답용
 function guessReason(body) {
   if (body.product) return "no_ingredients";
   return /오류/.test(body.message ?? "") ? "api_error" : "not_found";
@@ -169,6 +169,7 @@ function viewData(source, barcode, product, result) {
   const raw = String(product.ingredients ?? "").trim();
   const { list } = parseLabelText(raw);
   const { allergens, cautions } = readHits(result?.hits);
+  const coverage = readCoverage(result?.coverage);
   const level = ["red", "yellow", "green"].includes(result?.level) ? result.level : null;
   return {
     status: "ok",
@@ -177,10 +178,21 @@ function viewData(source, barcode, product, result) {
     product: { name: product.name || null, reportNo: product.report_number || null },
     ingredients: { available: list.length > 0, raw, list },
     allergenStatus: list.length === 0 ? "unknown" : allergens.length > 0 ? "detected" : "none",
-    allergens,                                // [{ id, name, level: confirmed|possible, matched: [원재료] }]
+    allergens,                                // [{ id(키), name, level: confirmed|possible, matched: [원재료] }]
     cautions,                                 // [{ text: 같은 제조시설 문구, allergenIds }]
     serverLevel: level,                       // 서버 판정 색. 없으면 judge.js가 직접 계산
+    coverage,                                 // [{ id(키), name, scope: dictionary|name_only|unsupported }] 또는 null(예전 서버)
   };
+}
+
+// 서버의 검사 범위 → 화면용. 없으면 null (judge.js가 내 알레르기로 채운다)
+function readCoverage(coverage) {
+  if (!Array.isArray(coverage)) return null;
+  return coverage.map((c) => {
+    const id = allergenKey(c?.allergen) ?? String(c?.allergen ?? "");
+    const scope = ["dictionary", "name_only"].includes(c?.scope) ? c.scope : "unsupported";
+    return { id, name: allergenName(id), scope };
+  });
 }
 
 // 서버 판정 근거(hits) → 화면용. 형식은 팀에 제안한 모양이고, 이름만 와도 동작한다
@@ -189,7 +201,8 @@ function readHits(hits) {
   const allergens = [];
   const cautions = [];
   for (const hit of Array.isArray(hits) ? hits : []) {
-    const id = allergenIdByName(typeof hit === "string" ? hit : hit?.allergen);
+    // 22종이면 id, 직접 추가한 항목이면 이름이 키 (모르는 이름이라고 버리지 않는다)
+    const id = allergenKey(typeof hit === "string" ? hit : hit?.allergen);
     if (!id) continue;
     const matched = Array.isArray(hit?.matched) ? hit.matched.map(String) : [];
     const type = hit?.type ?? "contains";
@@ -256,9 +269,12 @@ const mockOk = (body) => ({ httpStatus: 200, body });
 
 async function mockPutUser(uid, names) {
   await mockWait(100);
-  if (names.some((n) => !allergenIdByName(n))) return { httpStatus: 400, body: { detail: "없는 항목" } };
-  mockUsers.set(uid, names);
-  return mockOk({ ok: true });
+  const keys = names.map(allergenKey);
+  if (keys.some((k) => !k)) return { httpStatus: 400, body: { detail: "쓸 수 없는 이름" } };
+  if (keys.length > MAX_ALLERGENS) return { httpStatus: 400, body: { detail: "알레르기는 30개까지" } };
+  const saved = keys.filter((k, i) => keys.findIndex((o) => sameAllergen(o, k)) === i).map(allergenName);
+  mockUsers.set(uid, saved);
+  return mockOk({ ok: true, allergens: saved });
 }
 
 async function mockScan(barcode, uid) {
@@ -299,23 +315,27 @@ async function mockConfirm({ barcode, name, ingredients, uid }) {
 function mockCheck(text, names, fromOcr) {
   const { list, notes } = parseLabelText(text);
   const hits = [];
-  for (const name of names) {
-    const id = allergenIdByName(name);
-    const matched = list.filter((item) => findAllergenIds(item).includes(id));
-    notes.filter((l) => !/제조시설|혼입/.test(l) && findAllergenIds(l).includes(id)).forEach((l) => matched.push(l));
+  const targets = names.length > 0 ? names : ALLERGENS.map((a) => a.name);
+  const coverage = targets.map((name) => ({
+    allergen: name, scope: isCustomAllergen(allergenKey(name)) ? "name_only" : "dictionary",
+  }));
+  for (const name of targets) {
+    const id = allergenKey(name);
+    const matched = list.filter((item) => hasAllergen(item, id));
+    notes.filter((l) => !/제조시설|혼입/.test(l) && hasAllergen(l, id)).forEach((l) => matched.push(l));
     if (matched.length > 0) {
       hits.push({ allergen: name, matched, type: "contains" });
       continue;
     }
-    const maybe = list.filter((item) => findAllergenIds(item, POSSIBLE_KEYWORDS).includes(id));
+    const maybe = list.filter((item) => hasAllergen(item, id, POSSIBLE_KEYWORDS));
     if (maybe.length > 0) {
       hits.push({ allergen: name, matched: maybe, type: "possible" });
       continue;
     }
-    const facility = notes.find((l) => /제조시설|혼입/.test(l) && findAllergenIds(l).includes(id));
+    const facility = notes.find((l) => /제조시설|혼입/.test(l) && hasAllergen(l, id));
     if (facility) hits.push({ allergen: name, matched: [facility], type: "facility" });
   }
   let level = hits.some((h) => h.type === "contains") ? "red" : hits.length > 0 ? "yellow" : "green";
   if (fromOcr && level === "green") level = "yellow"; // 백엔드 규칙: 사진으로 읽은 건 초록 안 줌
-  return { level, hits };
+  return { level, hits, coverage, limited: coverage.some((c) => c.scope !== "dictionary") };
 }

@@ -24,6 +24,11 @@ pipeline:
   use_layout_detection: true
   use_ocr_for_image_block: true
 
+# 모델 결과를 웹에 보낼 글자로 정리 (ocr_model/postprocess.py). 표 HTML은 항상 "항목: 값" 줄로 바꾼다.
+postprocess:
+  ingredients_only: true   # '원재료명' 표시가 있으면 그 부분만. 없으면 전체
+  collapse_repeats: true   # 모델이 같은 말을 반복한 꼬리를 한 번으로
+
 # pipeline.predict(...) 인자
 predict:
   use_queues: false

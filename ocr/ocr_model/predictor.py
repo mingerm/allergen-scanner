@@ -16,8 +16,11 @@ from typing import Any, Callable, Mapping
 
 import yaml
 
+from ocr_model import postprocess
+
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "configs" / "serving.yaml"
-_CONFIG_KEYS = {"base", "device", "env", "models", "pipeline", "predict"}
+_CONFIG_KEYS = {"base", "device", "env", "models", "pipeline", "predict", "postprocess"}
+_POSTPROCESS_KEYS = {"ingredients_only", "collapse_repeats"}
 # PaddleOCRVL이 받는 가중치 인자. 값이 경로인 *_model_dir은 존재 여부를 시작 시점에 확인한다.
 _MODEL_KEYS = {"vl_rec_model_dir", "vl_rec_model_name", "layout_detection_model_dir", "layout_detection_model_name"}
 _MAX_BASE_DEPTH = 5
@@ -32,6 +35,7 @@ class OCRSettings:
     pipeline: Mapping[str, Any] = field(default_factory=dict)
     predict: Mapping[str, Any] = field(default_factory=dict)
     env: Mapping[str, str] = field(default_factory=dict)
+    postprocess: Mapping[str, bool] = field(default_factory=dict)
 
     def pipeline_kwargs(self) -> dict[str, Any]:
         """PaddleOCRVL(...)에 넘길 인자. 값이 null인 모델 인자는 빼서 공식 모델을 쓰게 한다."""
@@ -41,8 +45,9 @@ class OCRSettings:
 
 @dataclass(frozen=True)
 class OCRResult:
-    text: str
+    text: str  # 웹에 보낼 글자 (postprocess 적용)
     elapsed_seconds: float
+    raw_text: str = ""  # 모델 블록을 그대로 이어 붙인 글자
 
 
 def _deep_merge(base: dict, override: Mapping) -> dict:
@@ -65,9 +70,12 @@ def _read_config(path: Path, depth: int = 0) -> dict:
     unknown = set(data) - _CONFIG_KEYS
     if unknown:
         raise ValueError(f"알 수 없는 설정 키 {sorted(unknown)}: {path}")
-    for section in ("env", "models", "pipeline", "predict"):
+    for section in ("env", "models", "pipeline", "predict", "postprocess"):
         if not isinstance(data.get(section) or {}, dict):
             raise ValueError(f"{section}는 매핑이어야 합니다: {path}")
+    unknown = set(data.get("postprocess") or {}) - _POSTPROCESS_KEYS
+    if unknown:
+        raise ValueError(f"알 수 없는 postprocess 키 {sorted(unknown)} (허용: {sorted(_POSTPROCESS_KEYS)}): {path}")
     models = dict(data.get("models") or {})
     unknown = set(models) - _MODEL_KEYS
     if unknown:
@@ -115,7 +123,8 @@ def load_settings(path: str | Path | None = None, device: str | None = None,
             validate_model_dir(key, value)
     return OCRSettings(device=str(device or data.get("device") or "cpu"), models=models, pipeline=pipeline,
                        predict=dict(data.get("predict") or {}),
-                       env={k: str(v) for k, v in (data.get("env") or {}).items()})
+                       env={k: str(v) for k, v in (data.get("env") or {}).items()},
+                       postprocess={k: bool(v) for k, v in (data.get("postprocess") or {}).items()})
 
 
 def apply_env(settings: OCRSettings) -> None:
@@ -144,8 +153,8 @@ def check_device(device: str) -> str:
     return f"gpu:{index} ({paddle.device.cuda.get_device_name(index)}, CUDA {paddle.version.cuda()})"
 
 
-def extract_text(result: Any) -> str:
-    """PaddleOCR-VL 결과 하나에서 블록 전사를 위→아래 순서로 이어 붙인다."""
+def extract_blocks(result: Any) -> list[dict]:
+    """PaddleOCR-VL 결과 하나의 parsing_res_list(위→아래 순서의 블록 목록)."""
     payload = result.json
     if callable(payload):
         payload = payload()
@@ -155,7 +164,12 @@ def extract_text(result: Any) -> str:
     blocks = payload.get("parsing_res_list")
     if not isinstance(blocks, list) or any(not isinstance(b.get("block_content"), str) for b in blocks):
         raise ValueError("PaddleOCR-VL parsing_res_list 형식 오류")
-    return "\n".join(b["block_content"] for b in blocks)
+    return blocks
+
+
+def extract_text(result: Any) -> str:
+    """블록 전사를 후처리 없이 위→아래 순서로 이어 붙인다."""
+    return "\n".join(b["block_content"] for b in extract_blocks(result))
 
 
 def _paddle_pipeline(**kwargs: Any) -> Any:
@@ -195,4 +209,6 @@ class OCRPredictor:
             elapsed = time.perf_counter() - started
         if len(results) != 1:
             raise RuntimeError(f"이미지 한 장에 결과 {len(results)}개 반환")
-        return OCRResult(text=extract_text(results[0]), elapsed_seconds=elapsed)
+        blocks = extract_blocks(results[0])
+        return OCRResult(text=postprocess.to_text(blocks, **self.settings.postprocess), elapsed_seconds=elapsed,
+                         raw_text="\n".join(b["block_content"] for b in blocks))

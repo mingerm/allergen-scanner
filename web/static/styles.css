@@ -272,6 +272,28 @@ input[type="text"]:focus { outline: 2px solid var(--primary); border-color: tran
   font-weight: 700;
 }
 .chip input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+.custom-lead { margin-top: 24px; font-size: 1rem; }
+#custom-allergen-list { margin-top: 8px; }
+#custom-allergen-list:empty { display: none; }
+.chip-custom span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  border-color: var(--primary);
+  cursor: default;
+}
+.chip-remove {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-weak);
+  color: var(--primary-text);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
 
 /* ========== 화면 2: 확인 결과 ========== */
 .product {
@@ -331,6 +353,21 @@ input[type="text"]:focus { outline: 2px solid var(--primary); border-color: tran
 .evidence .arrow { color: var(--muted); }
 
 .caution-list { margin: 0; padding-left: 20px; }
+
+/* 검사 범위 (직접 추가한 항목이 있을 때) */
+.scope-list { margin: 0 0 4px; padding: 0; list-style: none; }
+.scope-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.scope-list li:last-child { border-bottom: 0; }
+.scope-name { min-width: 4em; font-weight: 700; }
+.scope-status { flex: 1; color: var(--muted); }
+.scope-red { color: var(--red); font-weight: 700; }
+.scope-yellow { color: var(--yellow); }
 
 .ingredients { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .ing {

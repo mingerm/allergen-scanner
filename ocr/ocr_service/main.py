@@ -77,8 +77,8 @@ def create_app(predictor: OCRPredictor | None = None, max_upload_bytes: int | No
         except Exception as exc:
             logger.exception("OCR 추론 실패: %s", file.filename)
             raise HTTPException(status_code=503, detail="OCR 추론에 실패했습니다.") from exc
-        logger.info("OCR 완료: %dx%d, %.2f초, %d자", image.shape[1], image.shape[0],
-                    result.elapsed_seconds, len(result.text))
+        logger.info("OCR 완료: %dx%d, %.2f초, %d자 (원본 %d자)", image.shape[1], image.shape[0],
+                    result.elapsed_seconds, len(result.text), len(result.raw_text))
         return RecognizeResponse(text=result.text)
 
     return app
