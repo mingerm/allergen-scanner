@@ -219,4 +219,4 @@ docker compose version
 |---|---|
 |김민균 | ocr experiments & eval|
 |박선웅 | front-end| 
-| | |
+|송규혁 | back-end|
